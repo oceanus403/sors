@@ -1,0 +1,40 @@
+[package]
+name = "sors-tests"
+version = "0.1.0"
+description = "LiteSVM integration tests for the Sors program"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+sors = { path = "../programs/sors", features = ["no-entrypoint"] }
+sors-math = { workspace = true }
+anchor-lang = { workspace = true }
+anchor-spl = { workspace = true }
+litesvm = "=0.15.0"
+solana-message = "4"
+solana-transaction = "4"
+solana-signer = "3"
+
+[[test]]
+name = "funding"
+path = "funding/main.rs"
+
+[[test]]
+name = "trading"
+path = "trading/main.rs"
+
+[[test]]
+name = "wrappers"
+path = "wrappers/main.rs"
+
+[[test]]
+name = "settlement"
+path = "settlement/main.rs"
+
+[[test]]
+name = "integration"
+path = "integration/main.rs"

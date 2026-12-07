@@ -1,0 +1,22 @@
+skip_local_validator = true
+
+[toolchain]
+anchor_version = "1.2.2"
+solana_version = "4.4.2"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+sors = "3UvifWcp8kiLD2ms8sojVax28GZeYTR5xPfehmiuE6M7"
+
+[programs.devnet]
+sors = "3UvifWcp8kiLD2ms8sojVax28GZeYTR5xPfehmiuE6M7"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test -p sors-tests"

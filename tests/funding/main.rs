@@ -1,0 +1,1 @@
+//! funding instruction tests (LiteSVM).
