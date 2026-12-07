@@ -1,0 +1,27 @@
+{
+  "name": "@sors/sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "generate": "node scripts/generate-idl.mjs",
+    "build": "npm run generate && tsc",
+    "typecheck": "npm run generate && tsc --noEmit -p tsconfig.test.json",
+    "lint": "eslint .",
+    "test": "npm run generate && node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "1.2.2",
+    "@noble/hashes": "1.8.0",
+    "@solana/spl-token": "0.4.14",
+    "@solana/web3.js": "1.98.4",
+    "buffer": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.13",
+    "eslint": "9.39.4",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.56.1"
+  }
+}

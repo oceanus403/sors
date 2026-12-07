@@ -1,0 +1,12 @@
+{
+  "name": "sors-workspace",
+  "private": true,
+  "engines": { "node": "24.23.0" },
+  "workspaces": ["packages/sdk"],
+  "scripts": {
+    "build": "npm run build --workspace @sors/sdk",
+    "typecheck": "npm run typecheck --workspace @sors/sdk",
+    "lint": "npm run lint --workspace @sors/sdk",
+    "test": "npm run test --workspace @sors/sdk"
+  }
+}

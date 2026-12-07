@@ -55,3 +55,25 @@ jobs:
           git diff --exit-code -- idl/
           test -z "$(git status --porcelain -- idl/)"
       - run: cargo test --workspace --locked
+
+  node:
+    runs-on: ubuntu-24.04
+    steps:
+      # actions/checkout does not support SHA-256 object-format repositories.
+      - name: Checkout (SHA-256 repository)
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "$SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
