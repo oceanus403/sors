@@ -48,9 +48,27 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: anchor build
+      - name: Verify reference fixtures
+        run: |
+          python3 scripts/reference/math/generate_fixtures.py --check
+          python3 scripts/reference/scenarios/generate.py --check
+      - run: anchor build --ignore-keys
       - name: Verify generated IDL is committed and current
         run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          declarations = re.findall(r'^\s*declare_id!\("([1-9A-HJ-NP-Za-km-z]+)"\);\s*$',
+                                    Path("programs/sors/src/lib.rs").read_text(), re.MULTILINE)
+          if len(declarations) != 1:
+              raise SystemExit(f"Expected one declare_id!, found {len(declarations)}")
+          actual = json.loads(Path("target/idl/sors.json").read_text())["address"]
+          if actual != declarations[0]:
+              raise SystemExit(f"Generated IDL address {actual} != declared address {declarations[0]}")
+          print(f"Generated IDL address matches declare_id!: {actual}")
+          PY
           cp target/idl/sors.json idl/sors.json
           git diff --exit-code -- idl/
           test -z "$(git status --porcelain -- idl/)"

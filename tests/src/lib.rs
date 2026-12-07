@@ -1,5 +1,6 @@
 //! Shared LiteSVM harness. Requires `anchor build` to have produced `target/deploy/sors.so`.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use anchor_lang::prelude::{Clock, Pubkey};
@@ -46,17 +47,34 @@ pub fn transact(
     additional_signers: &[&Keypair],
     instructions: &[Instruction],
 ) -> Result<TransactionMetadata, Box<FailedTransactionMetadata>> {
+    let fee_payer = payer.pubkey();
+    let writable: BTreeSet<_> = instructions
+        .iter()
+        .flat_map(|ix| &ix.accounts)
+        .filter(|meta| meta.is_writable && meta.pubkey != fee_payer)
+        .map(|meta| meta.pubkey)
+        .collect();
+    let before: Vec<_> = writable.iter().map(|key| svm.get_account(key)).collect();
     svm.expire_blockhash();
     let signers: Vec<_> = std::iter::once(payer)
         .chain(additional_signers.iter().copied())
         .collect();
-    svm.send_transaction(Transaction::new_signed_with_payer(
+    let result = svm.send_transaction(Transaction::new_signed_with_payer(
         instructions,
-        Some(&payer.pubkey()),
+        Some(&fee_payer),
         &signers,
         svm.latest_blockhash(),
-    ))
-    .map_err(Box::new)
+    ));
+    if result.is_err() {
+        for (key, account) in writable.iter().zip(before) {
+            assert_eq!(
+                svm.get_account(key),
+                account,
+                "failed transaction changed {key}"
+            );
+        }
+    }
+    result.map_err(Box::new)
 }
 
 pub fn warp_timestamp(svm: &mut LiteSVM, unix_timestamp: i64) {
