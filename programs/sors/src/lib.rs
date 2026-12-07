@@ -121,11 +121,11 @@ pub mod sors {
         wrappers::handle_activate_wrapper(ctx)
     }
 
-    pub fn wrap(ctx: Context<WrapClaims>, amount: u64) -> Result<()> {
+    pub fn wrap<'info>(ctx: Context<'info, WrapClaims<'info>>, amount: u64) -> Result<()> {
         wrappers::handle_wrap(ctx, amount)
     }
 
-    pub fn unwrap(ctx: Context<WrapClaims>, amount: u64) -> Result<()> {
+    pub fn unwrap<'info>(ctx: Context<'info, WrapClaims<'info>>, amount: u64) -> Result<()> {
         wrappers::handle_unwrap(ctx, amount)
     }
 
