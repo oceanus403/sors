@@ -19,7 +19,7 @@ type ReceiptEvent =
   | { type: "release"; id: number }
   | { type: "notice"; id: number; scope: string; error: string }
   | { type: "journal-warning"; scope: string; warning: JournalWarning }
-  | { type: "acknowledge-invalid"; id: number }
+  | { type: "acknowledge-invalid"; id: number; error?: string }
   | { type: "dismiss"; id: number };
 
 export function canDismissReceipt(state: ReceiptStore, id: number) {
@@ -67,6 +67,8 @@ export function receiptReducer(state: ReceiptStore, event: ReceiptEvent): Receip
       return canDismissReceipt(state, event.id)
         ? { ...state, entries: state.entries.filter((entry) => entry.id !== event.id) } : state;
     case "acknowledge-invalid":
-      return { ...state, entries: state.entries.filter((entry) => entry.id !== event.id || entry.phase !== "Invalid recovery record") };
+      return { ...state, entries: state.entries.flatMap((entry) =>
+        entry.id !== event.id || entry.phase !== "Invalid recovery record" ? [entry] :
+          event.error ? [{ ...entry, error: event.error }] : []) };
   }
 }

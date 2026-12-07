@@ -33,7 +33,7 @@ async function statusRead<T>(read: () => Promise<T>) {
 const walletChangedBeforeBroadcast = "Wallet changed. Transaction was not submitted.";
 
 function sendWithDeadline(connection: Connection, bytes: Uint8Array, verify: () => Promise<void>,
-  beforeFetch: () => void, rejected: () => void, guardBroadcast?: GuardBroadcast) {
+  beforeFetch: () => void, onHttp429: () => void, guardBroadcast?: GuardBroadcast) {
   return new Promise<string>((resolve, reject) => {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
@@ -41,7 +41,7 @@ function sendWithDeadline(connection: Connection, bytes: Uint8Array, verify: () 
       timeout = setTimeout(() => reject(new Error("RPC send timed out.")), 30_000);
     };
     const prepare = async () => { await verify(); return start; };
-    const release = guardBroadcast?.(Buffer.from(bytes).toString("base64"), prepare, rejected);
+    const release = guardBroadcast?.(Buffer.from(bytes).toString("base64"), prepare, onHttp429);
     void Promise.resolve().then(async () => {
       if (!release) (await prepare())();
       return connection.sendRawTransaction(bytes, { preflightCommitment: "confirmed" });
@@ -194,7 +194,7 @@ export async function submit(
           return waitForConfirmation(pending, false);
         }
       }
-      let rejected = false;
+      let receivedHttp429 = false;
       try {
         const acknowledged = await sendWithDeadline(connection, signed.bytes, async () => {
           if (!stillConnected()) throw new DisplayError(walletChangedBeforeBroadcast);
@@ -202,7 +202,7 @@ export async function submit(
         }, () => {
           if (!stillConnected()) throw new DisplayError(walletChangedBeforeBroadcast);
           broadcastStarted = true;
-        }, () => { rejected = true; }, guardBroadcast) === signature;
+        }, () => { receivedHttp429 = true; }, guardBroadcast) === signature;
         return waitForConfirmation(pending, acknowledged);
       } catch (error) {
         if (!broadcastStarted) {
@@ -210,7 +210,7 @@ export async function submit(
           signature = undefined;
           throw error;
         }
-        if (rejected) continue;
+        if (receivedHttp429) continue;
         if (attempt === 0 && error instanceof SolanaJSONRPCError && (
           error.code === SolanaJSONRPCErrorCode.JSON_RPC_SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE ||
           error.code === SolanaJSONRPCErrorCode.JSON_RPC_SERVER_ERROR_TRANSACTION_SIGNATURE_VERIFICATION_FAILURE

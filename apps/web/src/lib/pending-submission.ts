@@ -11,8 +11,9 @@ export type PendingSubmission = {
   setupSignature?: string;
 };
 type UnsignedSubmission = Omit<PendingSubmission, "signature"> & { reservation: string };
-export type InvalidSubmission = { acknowledge: () => void };
-type Entry = PendingSubmission | UnsignedSubmission | InvalidSubmission;
+export type InvalidSubmission = { kind: "invalid"; acknowledge: () => void };
+type SignedSubmission = { kind: "signed"; submission: PendingSubmission };
+type Entry = SignedSubmission | { kind: "reserved"; reservation: string } | InvalidSubmission;
 
 const submissionNetwork = (cluster: Cluster) => cluster.name === "localnet" ? `localnet:${cluster.expectedGenesisHash}` : cluster.name;
 export const submissionScope = (cluster: Cluster, wallet: string) => `${submissionNetwork(cluster)}:${wallet}`;
@@ -30,17 +31,21 @@ export function submissionJournal(cluster: Cluster, wallet: string,
     if (raw === null) return pending = null;
     try {
       const value = JSON.parse(raw);
-      if (value?.cluster === network && value.wallet === wallet &&
-        (typeof value.signature === "string" ? isTransactionSignature(value.signature)
-          : value.signature === undefined && typeof value.reservation === "string") &&
-        Number.isSafeInteger(value.lastValidBlockHeight) && value.lastValidBlockHeight >= 0 &&
-        typeof value.action === "string" &&
-        (value.step === "Token account setup" || value.step === "Program transaction") &&
-        (value.setupSignature === undefined || (typeof value.setupSignature === "string" && isTransactionSignature(value.setupSignature)))) {
-        return pending = value;
+      if (value?.cluster === network && value.wallet === wallet) {
+        const { action, lastValidBlockHeight, step, signature, setupSignature, reservation } = value;
+        if (Number.isSafeInteger(lastValidBlockHeight) && lastValidBlockHeight >= 0 &&
+          typeof action === "string" && (step === "Token account setup" || step === "Program transaction") &&
+          (setupSignature === undefined || (typeof setupSignature === "string" && isTransactionSignature(setupSignature)))) {
+          if (typeof signature === "string" && isTransactionSignature(signature)) {
+            return pending = { kind: "signed", submission: { action, lastValidBlockHeight, step, signature, setupSignature } };
+          }
+          if (signature === undefined && typeof reservation === "string") {
+            return pending = { kind: "reserved", reservation };
+          }
+        }
       }
     } catch { /* Invalid JSON. */ }
-    return pending = { acknowledge: () => {
+    return pending = { kind: "invalid", acknowledge: () => {
       try {
         const current = storage();
         if (current.getItem(key) !== raw) return;
@@ -53,21 +58,21 @@ export function submissionJournal(cluster: Cluster, wallet: string,
       }
     } };
   }
-  function inspect(): PendingSubmission | InvalidSubmission | null {
+  function inspect(): SignedSubmission | InvalidSubmission | null {
     try { read(storage()); } catch { warn("storage-unavailable"); }
-    return pending && ("signature" in pending || "acknowledge" in pending) ? pending : null;
+    return pending?.kind === "reserved" ? null : pending;
   }
-  function write(entry: Entry, reservation?: string) {
+  function write(entry: PendingSubmission | UnsignedSubmission, reservation?: string) {
     try {
       const store = storage();
       const current = read(store);
-      if (current && "acknowledge" in current) throw new DisplayError("Pending transaction is unverifiable.");
-      if (current && "signature" in current) throw new DisplayError("Check the pending transaction before submitting again.");
-      if (reservation !== undefined && current?.reservation !== reservation) throw new Error();
+      if (current?.kind === "invalid") throw new DisplayError("Pending transaction is unverifiable.");
+      if (current?.kind === "signed") throw new DisplayError("Check the pending transaction before submitting again.");
+      if (reservation !== undefined && (current?.kind !== "reserved" || current.reservation !== reservation)) throw new Error();
       const raw = JSON.stringify({ ...entry, cluster: network, wallet });
       store.setItem(key, raw);
       if (store.getItem(key) !== raw) throw new Error();
-      pending = entry;
+      pending = "signature" in entry ? { kind: "signed", submission: entry } : { kind: "reserved", reservation: entry.reservation };
     } catch (error) {
       if (error instanceof DisplayError) throw error;
       warn("storage-unavailable");
@@ -78,7 +83,7 @@ export function submissionJournal(cluster: Cluster, wallet: string,
     inspect,
     load() {
       const entry = inspect();
-      return entry && "signature" in entry ? entry : null;
+      return entry?.kind === "signed" ? entry.submission : null;
     },
     reserve(entry: Omit<PendingSubmission, "signature">) {
       const reservation = crypto.randomUUID();
@@ -90,7 +95,7 @@ export function submissionJournal(cluster: Cluster, wallet: string,
       try {
         const store = storage();
         const current = read(store);
-        if (!current || !("signature" in current) || current.signature !== submitted) return;
+        if (current?.kind !== "signed" || current.submission.signature !== submitted) return;
         store.removeItem(key);
         if (store.getItem(key) !== null) throw new Error();
         pending = null;

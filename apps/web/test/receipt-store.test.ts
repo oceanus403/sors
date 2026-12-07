@@ -43,6 +43,19 @@ test("checking an earlier signature never confirms the blocked new action", () =
   ]);
 });
 
+test("an acknowledgement failure is visible on the invalid receipt and can be retried", () => {
+  const receipt: Receipt = { phase: "Invalid recovery record", acknowledge };
+  let state = receiptReducer(initialReceiptStore, { type: "start", id, scope });
+  state = receiptReducer(state, { type: "update", id, receipt });
+  state = receiptReducer(state, { type: "release", id });
+  const error = "Can't clear pending transaction.";
+  state = receiptReducer(state, { type: "acknowledge-invalid", id, error });
+  assert.deepEqual(state.entries, [{ ...receipt, error, id, scope }]);
+  assert.equal(canDismissReceipt(state, id), false);
+  state = receiptReducer(state, { type: "acknowledge-invalid", id });
+  assert.deepEqual(state.entries, []);
+});
+
 test("one receipt follows signing, ambiguous sends, confirmation checks and expiry acknowledgement", () => {
   let state = receiptReducer(initialReceiptStore, { type: "start", id, scope });
   assert.equal(state.entries[0].phase, "Preparing");

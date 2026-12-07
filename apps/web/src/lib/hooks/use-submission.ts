@@ -40,8 +40,9 @@ export function useSubmission(cluster: Cluster, connection: Connection | undefin
     const phase = "Invalid recovery record";
     const acknowledge = () => {
       void withSubmissionLock(scope, async (lock) => { await lock.run(entry.acknowledge); }).then((acquired) => {
-        if (acquired) dispatch({ type: "acknowledge-invalid", id: attempt.id });
-      }).catch(() => {});
+        dispatch({ type: "acknowledge-invalid", id: attempt.id,
+          error: acquired ? undefined : "Another tab is submitting for this wallet." });
+      }).catch(() => { dispatch({ type: "acknowledge-invalid", id: attempt.id, error: "Can't clear pending transaction." }); });
     };
     attempt.update({ phase, acknowledge });
   }, [dispatch, scope]);
@@ -70,17 +71,18 @@ export function useSubmission(cluster: Cluster, connection: Connection | undefin
     if (!walletKey || !connection || !protocol || read().submission.locked) return;
     const entries = snapshot.entries.filter((entry) => entry.scope === scope);
     if (entries.some((entry) => entry.phase === "Invalid recovery record")) return;
-    const pending = journalFor(cluster, walletKey).inspect();
-    if (!pending) return;
-    if ("acknowledge" in pending) {
+    const entry = journalFor(cluster, walletKey).inspect();
+    if (!entry) return;
+    if (entry.kind === "invalid") {
       const attempt = begin();
       if (attempt) {
-        showInvalid(pending, attempt);
+        showInvalid(entry, attempt);
         attempt.release();
       }
       return;
     }
     if (entries.some((entry) => entry.signature)) return;
+    const pending = entry.submission;
     const attempt = begin();
     if (!attempt) return;
     attempt.update({ phase: "Unconfirmed — submission status unknown", signature: pending.signature,
@@ -99,12 +101,13 @@ export function useSubmission(cluster: Cluster, connection: Connection | undefin
     if (!attempt) return;
     const generation = sessionGeneration();
     void withSubmissionLock(scope, async (lock) => {
-      const pending = await lock.run(journal.inspect);
-      if (pending) {
-        if ("acknowledge" in pending) {
-          showInvalid(pending, attempt);
+      const entry = await lock.run(journal.inspect);
+      if (entry) {
+        if (entry.kind === "invalid") {
+          showInvalid(entry, attempt);
           return;
         }
+        const pending = entry.submission;
         attempt.update({ phase: `Pending: ${pendingActionName(pending.action)}`,
           checkStatus: () => recover(pending) });
         return;

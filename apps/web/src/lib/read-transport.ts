@@ -37,16 +37,16 @@ function limited(status: number, error?: Reply["error"]) {
 }
 
 type PrepareBroadcast = () => Promise<() => void>;
-export type GuardBroadcast = (encoded: string, prepare: PrepareBroadcast, rejected: () => void) => () => void;
+export type GuardBroadcast = (encoded: string, prepare: PrepareBroadcast, onHttp429: () => void) => () => void;
 
 export function createRpcTransports({
   fetch = globalThis.fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now,
   random = Math.random, visible = () => !document.hidden, spacing = 0, initialBurst = 1, onBackoff, onRecovery,
 }: Options = {}) {
   const pending = new Map<string, { id: string; job: Promise<Result> }>();
-  const broadcasts = new Map<string, { prepare: PrepareBroadcast; rejected: () => void }>();
-  const guardBroadcast: GuardBroadcast = (encoded, prepare, rejected) => {
-    const guard = { prepare, rejected };
+  const broadcasts = new Map<string, { prepare: PrepareBroadcast; onHttp429: () => void }>();
+  const guardBroadcast: GuardBroadcast = (encoded, prepare, onHttp429) => {
+    const guard = { prepare, onHttp429 };
     broadcasts.set(encoded, guard);
     return () => { if (broadcasts.get(encoded) === guard) broadcasts.delete(encoded); };
   };
@@ -55,7 +55,7 @@ export function createRpcTransports({
   let nextStart = 0;
   let queue = Promise.resolve();
   async function run(input: RequestInfo | URL, init: RequestInit | undefined, active: boolean, send = false,
-    guard?: { prepare: PrepareBroadcast; rejected: () => void }): Promise<Result> {
+    guard?: { prepare: PrepareBroadcast; onHttp429: () => void }): Promise<Result> {
     const available = () => active || visible();
     for (let attempt = 0; ; attempt++) {
       const turn = queue.then(async () => {
@@ -77,8 +77,8 @@ export function createRpcTransports({
       if (response.ok) {
         try { reply = JSON.parse(body) as Reply; } catch { /* The redacting transport validates the response. */ }
       }
-      const rejected = send && (response.status === 429 || response.status === 503);
-      if (!rejected && (send || !limited(response.status, reply?.error))) {
+      const sendRateLimited = send && response.status === 429;
+      if (!sendRateLimited && (send || !limited(response.status, reply?.error))) {
         if (response.ok && reply && !reply.error) {
           lastGoodAt = now();
           if (cooldown && cooldown <= lastGoodAt) { cooldown = 0; onRecovery?.(); }
@@ -91,7 +91,7 @@ export function createRpcTransports({
       cooldown = Math.max(cooldown, now() + Math.max(wait, Math.min(60_000, advertised || 0)));
       onBackoff?.(lastGoodAt);
       if (send) {
-        guard?.rejected();
+        guard?.onHttp429();
         return { status: response.status, statusText: response.statusText, body, reply };
       }
       if (attempt === 3 || !available()) throw new Error("RPC reads are temporarily rate limited.");

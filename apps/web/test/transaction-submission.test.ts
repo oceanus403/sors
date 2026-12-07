@@ -7,6 +7,7 @@ import { decodeError, WalletRejected } from "../src/lib/errors.ts";
 import { connectCluster } from "../src/lib/network-guard.ts";
 import { submissionJournal, type PendingSubmission } from "../src/lib/pending-submission.ts";
 import { createRpcTransports, type GuardBroadcast } from "../src/lib/read-transport.ts";
+import { withSubmissionLock } from "../src/lib/submission-lock.ts";
 import { confirmSignature, restoreSubmission, submit } from "../src/lib/transactions.ts";
 import { submissionReducer, type Receipt } from "../src/lib/transaction-state.ts";
 import type { Protocol } from "../src/protocol";
@@ -27,6 +28,79 @@ const savedSubmission = {
   signature: bs58.encode(new Uint8Array(64).fill(8)), lastValidBlockHeight: 100,
   action: "split", step: "Program transaction",
 } as const;
+
+test("a fallback lock owner broadcasts and clears its signed journal after a wall-clock rollback", async () => {
+  const wallet = Keypair.generate();
+  const scope = `devnet:${wallet.publicKey.toBase58()}`;
+  const journal = submissionJournal(cluster, wallet.publicKey.toBase58(), memoryStorage());
+  const instructions = [SystemProgram.transfer({ fromPubkey: wallet.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 1 })];
+  const protocol: Pick<Protocol, "build" | "error"> = { build: async () => ({ instructions }), error: String };
+  let now = 10_000, sends = 0;
+  let stored: unknown;
+  let renew!: () => Promise<void>;
+  const options = {
+    locks: null, now: () => now, token: () => "owner",
+    heartbeat(callback: () => Promise<void>) { renew = callback; return () => {}; },
+    async compareAndSet<T>(_key: string, update: (current?: unknown) => { next?: unknown; result: T }) {
+      const { next, result } = update(stored);
+      stored = next;
+      return result;
+    },
+  };
+  const foreign = () => withSubmissionLock(scope, async () => assert.fail("A different tab took a live lease"), {
+    ...options, token: () => "foreign",
+  });
+  assert.equal(await withSubmissionLock(scope, async (lock) => {
+    assert.equal(await foreign(), false);
+    let prepare!: Parameters<GuardBroadcast>[1];
+    const guard: GuardBroadcast = (_encoded, beforeFetch) => {
+      prepare = async () => {
+        const begin = await beforeFetch();
+        await lock.run(() => {});
+        return begin;
+      };
+      return () => {};
+    };
+    const connection = {
+      async getGenesisHash() { return DEVNET_GENESIS_HASH; },
+      async getLatestBlockhash() { return { blockhash: SystemProgram.programId.toBase58(), lastValidBlockHeight: 100 }; },
+      async sendRawTransaction(bytes: Uint8Array) {
+        const signature = bs58.encode(Transaction.from(bytes).signature!);
+        assert.equal(journal.load()?.signature, signature);
+        now = 9_000;
+        assert.equal(await foreign(), false);
+        (await prepare())();
+        sends++;
+        assert.equal(await foreign(), false);
+        now = 8_000;
+        await renew();
+        assert.deepEqual(stored, { owner: "owner", expires: 128_000, sequence: 5 });
+        return signature;
+      },
+      async getSignatureStatuses() {
+        now = 7_000;
+        return { value: [{ confirmationStatus: "confirmed", err: null }] };
+      },
+    } as unknown as Connection;
+    const receipts: Receipt[] = [];
+    const confirmed = await submit(connection, cluster, protocol as Protocol, wallet.publicKey, async (bytes) => {
+      const transaction = Transaction.from(bytes);
+      transaction.sign(wallet);
+      return transaction.serialize();
+    }, () => true, { action: { kind: "faucet", amount: 1n } }, (receipt) => receipts.push(receipt), {
+      load: journal.load,
+      reserve: (entry) => lock.run(() => journal.reserve(entry)),
+      save: (entry, reservation) => lock.run(() => journal.save(entry, reservation)),
+      clear: (signature) => lock.run(() => journal.clear(signature)),
+    }, guard);
+    assert.equal(confirmed, true);
+    assert.equal(receipts.at(-1)?.phase, "Confirmed");
+    assert.equal(journal.load(), null);
+    now = 6_000;
+  }, options), true);
+  assert.equal(sends, 1);
+  assert.equal(stored, undefined);
+});
 
 test("a disconnect during RPC pacing prevents the first broadcast", async () => {
   const wallet = Keypair.generate();
@@ -69,10 +143,11 @@ test("a disconnect during RPC pacing prevents the first broadcast", async () => 
   assert.equal(journal.load(), null);
 });
 
-for (const outcome of ["429", "503", "expired", "dropped", "timeout", "malformed", "gateway error", "RPC rate limit"] as const) {
+for (const outcome of ["429", "503", "429 then 503", "expired", "dropped", "timeout", "malformed", "gateway error", "RPC rate limit"] as const) {
   test(`signed transport handles ${outcome} without risking a duplicate send`, async (t) => {
     const expires = outcome === "expired";
-    const retries = outcome === "429" || outcome === "503";
+    const retries = outcome === "429" || outcome === "429 then 503";
+    const ambiguous503 = outcome === "503" || outcome === "429 then 503";
     const wallet = Keypair.generate();
     const journal = submissionJournal(cluster, wallet.publicKey.toBase58(), memoryStorage());
     const instructions = [SystemProgram.transfer({ fromPubkey: wallet.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 1 })];
@@ -103,7 +178,7 @@ for (const outcome of ["429", "503", "expired", "dropped", "timeout", "malformed
         const bytes = Buffer.from(params[0], "base64");
         broadcasts.push(bytes);
         if (broadcasts.length === 1) {
-          if (retries || expires) return new Response("Rejected", { status: outcome === "503" ? 503 : 429 });
+          if (retries || expires) return new Response("Rate limited", { status: 429 });
           if (outcome === "dropped") throw new TypeError("Failed to fetch");
           if (outcome === "timeout") {
             t.mock.timers.tick(30_000);
@@ -114,6 +189,7 @@ for (const outcome of ["429", "503", "expired", "dropped", "timeout", "malformed
           if (outcome === "RPC rate limit") return Response.json({ jsonrpc: "2.0", id,
             error: { code: 429, message: "Too many requests" } });
         }
+        if (ambiguous503) return new Response("Unavailable", { status: 503 });
         return reply(bs58.encode(Transaction.from(bytes).signature!));
       },
     });
@@ -131,7 +207,7 @@ for (const outcome of ["429", "503", "expired", "dropped", "timeout", "malformed
     assert.equal(approvals, 1);
     assert.equal(result, !expires);
     assert.equal(phases.at(-1), expires ? "Expired — status unverifiable" : "Confirmed");
-    assert.equal(phases.includes("Unconfirmed — submission status unknown"), !expires && !retries);
+    assert.equal(phases.includes("Unconfirmed — submission status unknown"), !expires && (!retries || ambiguous503));
     assert.equal(broadcasts.length, retries ? 2 : 1);
     if (retries) assert.deepEqual(broadcasts[1], broadcasts[0]);
     assert(polled > 0);
@@ -280,7 +356,7 @@ test("journal restores short base58 signatures by decoded size and rejects malfo
     { ...pending, signature: "0" + signature }]) {
     journal().save(invalid);
     const recovery = journal().inspect();
-    assert(recovery && "acknowledge" in recovery);
+    assert(recovery?.kind === "invalid");
     assert.throws(() => journal().reserve(savedSubmission), /Pending transaction is unverifiable/);
     recovery.acknowledge();
   }
@@ -294,7 +370,7 @@ for (const invalid of ["not JSON", '{"cluster":"wrong","wallet":"wallet"}']) {
     storage.setItem(key, invalid);
     const journal = submissionJournal(cluster, wallet.publicKey.toBase58(), () => storage);
     const recovery = journal.inspect();
-    assert(recovery && "acknowledge" in recovery);
+    assert(recovery?.kind === "invalid");
     assert.equal(storage.getItem(key), invalid);
 
     let approvals = 0, sends = 0;
@@ -324,6 +400,27 @@ for (const invalid of ["not JSON", '{"cluster":"wrong","wallet":"wallet"}']) {
     assert.equal(journal.load()?.signature, savedSubmission.signature);
   });
 }
+
+test("journal ignores stored recovery tags and generates its own acknowledgement for malformed records", () => {
+  const storage = memoryStorage()();
+  const key = "sors:pending:devnet:wallet";
+  const record = { ...savedSubmission, cluster: "devnet", wallet: "wallet", kind: "invalid", acknowledge: "not a function" };
+  const journal = submissionJournal(cluster, "wallet", () => storage);
+  storage.setItem(key, JSON.stringify(record));
+  assert.deepEqual(journal.inspect(), { kind: "signed", submission: { ...savedSubmission, setupSignature: undefined } });
+  const corrupt = JSON.stringify({ ...record, signature: "broken" });
+  storage.setItem(key, corrupt);
+  const blocked = submissionJournal(cluster, "wallet", () => ({
+    ...storage, removeItem: () => { throw new Error("Storage blocked"); },
+  })).inspect();
+  assert(blocked?.kind === "invalid");
+  assert.throws(() => blocked.acknowledge(), /Can't clear pending transaction/);
+  assert.equal(storage.getItem(key), corrupt);
+  const recovery = journal.inspect();
+  assert(recovery?.kind === "invalid");
+  recovery.acknowledge();
+  assert.equal(storage.getItem(key), null);
+});
 
 test("falls back to recent signature status when the expired transaction history lookup fails", async () => {
   const history: boolean[] = [];
