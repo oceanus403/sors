@@ -590,6 +590,30 @@ test("preview serves anti-framing response headers", async ({ request }) => {
   expect(response.headers()["x-frame-options"]).toBe("DENY");
 });
 
+test("app refuses to start in a frame when the host cannot set anti-framing headers", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") requests.push(request.url());
+  });
+  await page.route("**/frame-test", (route) => route.fulfill({
+    contentType: "text/html",
+    body: '<iframe title="Embedded Sors" src="/"></iframe>',
+  }));
+  await page.route("**/", async (route) => {
+    const response = await route.fetch();
+    const headers = response.headers();
+    delete headers["content-security-policy"];
+    delete headers["x-frame-options"];
+    await route.fulfill({ response, headers });
+  });
+  const refusal = page.waitForEvent("pageerror", (error) => error.message === "Sors cannot run inside a frame.");
+  await page.goto("/frame-test");
+  await refusal;
+  const framed = page.frameLocator("iframe");
+  await expect(framed.locator("#root")).toBeEmpty();
+  expect(requests).toEqual([]);
+});
+
 test("discovery fetches listings in parallel but never renders cards from an unverified network", async ({ page }) => {
   test.skip(Boolean(devnetKey), "Local-only RPC fault injection");
   const errors = collectErrors(page);

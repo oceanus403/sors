@@ -1,0 +1,59 @@
+name: Deploy Devnet demo to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      # actions/checkout does not support SHA-256 object-format repositories.
+      - name: Checkout (SHA-256 repository)
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "$SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.23.0"
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace @sors/sdk
+      - name: Build Devnet demo
+        env:
+          VITE_DEVNET_RPC: ${{ vars.VITE_DEVNET_RPC || secrets.VITE_DEVNET_RPC }}
+          VITE_TEST_LOCALNET: "0"
+        run: |
+          npm run build --workspace @sors/web -- --base /sors/
+          cp apps/web/dist/index.html apps/web/dist/404.html
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: apps/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Devnet demo
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

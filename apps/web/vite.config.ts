@@ -22,6 +22,7 @@ function rpcOrigins(endpoint: string, local = false) {
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd());
+  let discoveryBase = "./";
   const origins = command === "build" ? [
     ...rpcOrigins(env.VITE_DEVNET_RPC || "https://api.devnet.solana.com"),
     ...(env.VITE_TEST_LOCALNET === "1" ? rpcOrigins(env.VITE_LOCALNET_RPC || "http://127.0.0.1:8899", true) : []),
@@ -36,6 +37,9 @@ export default defineConfig(({ command, mode }) => {
     {
       name: "sors-early-discovery",
       apply: "build",
+      configResolved(config) {
+        discoveryBase = config.base;
+      },
       buildStart() {
         this.emitFile({ type: "chunk", id: discoveryEntry, name: "discovery-entry" });
       },
@@ -45,7 +49,7 @@ export default defineConfig(({ command, mode }) => {
           const entry = Object.values(bundle ?? {}).find((item) => item.type === "chunk" && item.facadeModuleId === discoveryEntry);
           if (!entry) throw new Error("Missing market discovery entry.");
           return html.replace("<!-- discovery-entry -->",
-            `<script type="module" async crossorigin src="./${entry.fileName}"></script>`);
+            `<script type="module" async crossorigin src="${discoveryBase}${entry.fileName}"></script>`);
         },
       },
     },

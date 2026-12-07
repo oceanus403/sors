@@ -1,3 +1,4 @@
+import "./top-level";
 import { startInitialListing } from "./lib/discovery-data";
 
 const hash = location.hash;
