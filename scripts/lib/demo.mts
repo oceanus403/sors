@@ -5,8 +5,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-import { connectSors, SorsAddresses, SORS_PROGRAM_ID } from "@sors/sdk";
+import { connectSors, SorsAddresses, SORS_PROGRAM_ID, verifyNetwork } from "@sors/sdk";
+import type { NetworkConfig } from "@sors/sdk";
 import { runFlow } from "./flow.mts";
+import { readKeypairFile } from "./keypair-file.mts";
 import { COMPUTE_UNITS, PACKET_BYTES } from "./transactions.mts";
 
 const network = process.argv[2];
@@ -39,8 +41,9 @@ assert.equal(programId.toBase58(), declared, "Selected program ID differs from d
 const rpcConfig = { programId, rpcUrl: values["rpc-url"] };
 const expectedGenesisHash = values["expected-genesis-hash"];
 assert.ok(network !== "localnet" || expectedGenesisHash, "Localnet requires --expected-genesis-hash from the validator setup");
-const { connection } = await connectSors(network === "localnet" ?
-  { ...rpcConfig, network, expectedGenesisHash: expectedGenesisHash! } : { ...rpcConfig, network });
+const config: NetworkConfig = network === "localnet" ?
+  { ...rpcConfig, network, expectedGenesisHash: expectedGenesisHash! } : { ...rpcConfig, network };
+const { connection } = await connectSors(config);
 const program = await connection.getAccountInfo(programId);
 assert.ok(program?.executable, `Sors ${programId} is not deployed on ${network}`);
 if (network === "devnet") {
@@ -48,7 +51,7 @@ if (network === "devnet") {
     "Devnet Sors executable is not owned by the upgradeable loader");
 }
 const payer = values.keypair ?
-  Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(values.keypair, "utf8")))) : Keypair.generate();
+  Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readKeypairFile(values.keypair)))) : Keypair.generate();
 
 console.log(`${network} program=${programId} payer=${payer.publicKey}; public test scenarios, not a live oracle`);
 if (!values.keypair) {
@@ -63,7 +66,8 @@ if (reportPath) {
 }
 
 const sizes = reportPath ? [2, 4, 8] : [4, 8];
-const rows = await runFlow(connection, payer, programId, sizes, expiryOffset, Boolean(reportPath));
+const rows = await runFlow(connection, payer, programId, sizes, expiryOffset, Boolean(reportPath),
+  () => verifyNetwork(config, connection));
 if (reportPath) {
   const cwd = fileURLToPath(repo);
   const command = (name: string, ...args: string[]) => execFileSync(name, args, { cwd, encoding: "utf8" }).trim();

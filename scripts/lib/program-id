@@ -7,6 +7,7 @@ if [[ ! $id =~ ^[1-9A-HJ-NP-Za-km-z]{32,44}$ ]]; then
   exit 1
 fi
 if (( $# )); then
+  node "$root/scripts/lib/keypair-file.mts" "$1"
   actual=$(solana-keygen pubkey "$1")
   if [[ $actual != "$id" ]]; then
     echo "Sors declare_id! is $id, but the program keypair resolves to $actual" >&2

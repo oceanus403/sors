@@ -7,11 +7,15 @@ import { getSorsIdl } from "@sors/sdk";
 export const PACKET_BYTES = 1232;
 export const COMPUTE_UNITS = 1_400_000;
 
-export function transactionRunner(connection: Connection, payer: Keypair, measure: boolean) {
+export function transactionRunner(
+  connection: Pick<Connection, "getLatestBlockhash" | "simulateTransaction" | "sendRawTransaction" | "getTransaction">,
+  payer: Keypair, measure: boolean, checkGenesis: () => Promise<void>,
+) {
   const rows: Record<string, unknown>[] = [];
 
   async function send(n: number | null, operation: string, instruction: TransactionInstruction,
     options: { setup?: boolean; error?: string } = {}) {
+    await checkGenesis();
     const { blockhash } = await connection.getLatestBlockhash();
     const message = new TransactionMessage({
       payerKey: payer.publicKey, recentBlockhash: blockhash,

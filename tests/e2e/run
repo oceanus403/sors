@@ -10,7 +10,7 @@ if [[ ! -d target || ! -d packages/sdk/dist ]]; then
   echo "First run scripts/build --localnet, npm ci, and npm run build" >&2
   exit 2
 fi
-node --test tests/e2e/deployment.test.mts
+node --test tests/e2e/*.test.mts
 port=${SORS_LOCALNET_RPC_PORT:-8899}
 rpc="http://127.0.0.1:$port"
 probe() {

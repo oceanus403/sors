@@ -229,6 +229,59 @@ test("network configuration fails closed on unsupported URLs or genesis hashes",
   await assert.rejects(verifyNetwork({ ...localnet, expectedGenesisHash: mainnetGenesis }, rpc(mainnetGenesis)), /genesis hash/);
 });
 
+test("RPC URL errors do not retain credentials, query strings, or fragments", async t => {
+  const malformed = "https://fixture-user:fixture-password@[?api-key=fixture-token";
+  assert.throws(() => resolveNetwork({ network: "devnet", rpcUrl: malformed }), {
+    message: "Invalid Sors RPC URL",
+  });
+  await assert.rejects(connectSors({
+    network: "devnet", rpcUrl: "https://fixture-user:fixture-password@example.invalid/?api-key=fixture-token",
+  }), { message: "Sors RPC URLs must not include userinfo" });
+
+  const rpcUrl = "https://example.invalid/rpc?api-key=fixture-token#fixture-fragment";
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, rpcUrl);
+    const { id, method } = JSON.parse(String(init.body));
+    if (method === "getGenesisHash") return Response.json({ jsonrpc: "2.0", id, result: DEVNET_GENESIS_HASH });
+    return Response.json({ jsonrpc: "2.0", id, error: { code: -32000, message: `RPC failure at ${url}` } });
+  });
+  const { connection } = await connectSors({ network: "devnet", rpcUrl });
+  await assert.rejects(connection.getLatestBlockhash(), error => {
+    assert.match(String(error), /RPC failure at https:\/\/example\.invalid\/<redacted>/);
+    assert.doesNotMatch(String(error), /fixture-token|api-key|fixture-fragment/);
+    return true;
+  });
+  fetch.mock.mockImplementation(async () => {
+    throw new Error(`Connection failed for ${rpcUrl}`, { cause: new Error(rpcUrl) });
+  });
+  await assert.rejects(connection.getLatestBlockhash(), error => {
+    assert.match(String(error), /Connection failed for https:\/\/example\.invalid\/<redacted>/);
+    assert.doesNotMatch(String(error), /fixture-token|api-key/);
+    return true;
+  });
+  fetch.mock.mockImplementation(async () => new Response(`Unavailable: ${rpcUrl}`, {
+    status: 503, statusText: `Failed for ${rpcUrl}`,
+  }));
+  await assert.rejects(connection.getLatestBlockhash(), error => {
+    assert.match(String(error), /503 Failed for https:\/\/example\.invalid\/<redacted>/);
+    assert.doesNotMatch(String(error), /fixture-token|api-key/);
+    return true;
+  });
+});
+
+test("RPC errors redact credentials embedded in the endpoint path", async t => {
+  const rpcUrl = "https://example.invalid:8443/v1/fixture-path-key/";
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, rpcUrl);
+    throw new Error(`Connection failed for ${url}`);
+  });
+  await assert.rejects(connectSors({ network: "devnet", rpcUrl }), error => {
+    assert.doesNotMatch(String(error), /fixture-path-key/);
+    assert.match(String(error), /Connection failed for https:\/\/example\.invalid:8443\/<redacted>$/);
+    return true;
+  });
+});
+
 test("Localnet connection rejects an unexpected validator genesis", async t => {
   const config = { network: "localnet", expectedGenesisHash: creator.toBase58() } as const;
   t.mock.method(Connection.prototype, "getGenesisHash", async () => user.toBase58());

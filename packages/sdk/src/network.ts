@@ -29,18 +29,71 @@ function expectedGenesis(config: NetworkIdentity): string {
   return hash;
 }
 
+function parseRpcUrl(input: string): URL {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    throw new Error("Invalid Sors RPC URL");
+  }
+  if (url.username || url.password) throw new Error("Sors RPC URLs must not include userinfo");
+  return url;
+}
+
+function redactRpcUrls(message: string): string {
+  return message.replace(/\b(?:https?|wss?):\/\/[^\s"'<>\x60]+/gi, value => {
+    try {
+      const url = new URL(value);
+      return `${url.origin}/${url.pathname !== "/" || url.search || url.hash ? "<redacted>" : ""}`;
+    } catch {
+      return "[redacted RPC URL]";
+    }
+  });
+}
+
+async function fetchRpc(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    const response = await globalThis.fetch(input, init);
+    const text = await response.text();
+    const statusText = redactRpcUrls(response.statusText);
+    if (!response.ok) {
+      const body = [204, 205, 304].includes(response.status) ? null : redactRpcUrls(text);
+      return new Response(body, { status: response.status, statusText });
+    }
+    if ([204, 205].includes(response.status)) return new Response(null, { status: response.status, statusText });
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      throw new Error("Invalid Sors RPC response");
+    }
+    const messages = Array.isArray(payload) ? payload : [payload];
+    let hasErrors = false;
+    for (const message of messages) {
+      if (message && typeof message === "object" && "error" in message && message.error !== undefined) {
+        hasErrors = true;
+        message.error = JSON.parse(JSON.stringify(message.error, (_key, value: unknown) =>
+          typeof value === "string" ? redactRpcUrls(value) : value));
+      }
+    }
+    return new Response(hasErrors ? JSON.stringify(payload) : text, { status: response.status, statusText });
+  } catch (error) {
+    throw new Error(error instanceof Error ? redactRpcUrls(error.message) : "Sors RPC request failed");
+  }
+}
+
 export function resolveNetwork(config: NetworkConfig) {
   let url: URL;
   switch (config.network) {
     case "localnet":
-      url = new URL(config.rpcUrl ?? "http://127.0.0.1:8899");
+      url = parseRpcUrl(config.rpcUrl ?? "http://127.0.0.1:8899");
       if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
           !["http:", "https:"].includes(url.protocol)) {
         throw new Error("Localnet requires a loopback HTTP(S) RPC URL");
       }
       break;
     case "devnet":
-      url = new URL(config.rpcUrl ?? "https://api.devnet.solana.com");
+      url = parseRpcUrl(config.rpcUrl ?? "https://api.devnet.solana.com");
       if (url.protocol !== "https:") throw new Error("Devnet requires an HTTPS RPC URL");
       break;
     default: throw new Error("Unsupported Sors network");
@@ -56,14 +109,20 @@ export function resolveNetwork(config: NetworkConfig) {
 
 export async function verifyNetwork(config: NetworkIdentity, rpc: Pick<Connection, "getGenesisHash">): Promise<void> {
   const expected = expectedGenesis(config);
-  if (await rpc.getGenesisHash() !== expected) {
+  let genesis: string;
+  try {
+    genesis = await rpc.getGenesisHash();
+  } catch (error) {
+    throw new Error(error instanceof Error ? redactRpcUrls(error.message) : "Sors RPC genesis check failed");
+  }
+  if (genesis !== expected) {
     throw new Error("RPC genesis hash does not match the configured Sors network");
   }
 }
 
 export async function connectSors(config: NetworkConfig) {
   const network = resolveNetwork(config);
-  const connection = new Connection(network.rpcUrl, network.commitment);
+  const connection = new Connection(network.rpcUrl, { commitment: network.commitment, fetch: fetchRpc });
   await verifyNetwork(network, connection);
   return {
     connection,

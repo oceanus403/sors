@@ -19,11 +19,11 @@ const MERGE = 250_000n;
 const WRAP = 200_000n;
 
 export async function runFlow(connection: Connection, payer: Keypair, programId: PublicKey,
-  sizes: readonly number[], expiryOffset: bigint, measure: boolean) {
+  sizes: readonly number[], expiryOffset: bigint, measure: boolean, checkGenesis: () => Promise<void>) {
   const ix = new SorsInstructions(programId);
   const address = ix.addresses;
   const user = payer.publicKey;
-  const { send, rows } = transactionRunner(connection, payer, measure);
+  const { send, rows } = transactionRunner(connection, payer, measure, checkGenesis);
   const config = address.config().address;
   const collateralMint = address.testMint().address;
   const collateralAta = deriveAta(user, collateralMint);

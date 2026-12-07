@@ -20,7 +20,7 @@ use sors::errors::SorsError;
 use sors::events::{SetMerged, SetSplit, Traded};
 use sors::state::{Group, GroupStatus};
 use sors::{accounts, instruction};
-use sors_math::{project_prices, reserve_bound};
+use sors_math::{project_prices, quote_trade, reserve_bound, Side};
 use sors_tests::{
     config_address, create_ata, create_funded_group, faucet_ix, funded_signer, initialize_atom_ix,
     initialize_config_ix, initialize_group_ix, open_group_ix, read_mint, sors_instruction,
@@ -314,6 +314,66 @@ fn protocol_example_and_slippage_boundaries() {
             ..before
         }
     );
+}
+
+#[test]
+fn competing_buy_rejects_stale_quote_without_mutating_accounts() {
+    let mut market = Market::new(4, 20);
+    let before = market.snapshot();
+    let quote = |snapshot: &Snapshot| {
+        quote_trade(
+            &snapshot.q[..4],
+            &snapshot.l[..4],
+            B,
+            20,
+            1,
+            1_000_000,
+            Side::Buy,
+        )
+        .unwrap()
+    };
+    let limit = quote(&before).cash;
+    assert_eq!(limit, 344_438);
+    let stale = market.trade(
+        instruction::Buy {
+            mask: 1,
+            amount: 1_000_000,
+            max_payment: limit,
+        },
+        1,
+    );
+
+    let competitor = funded_signer(&mut market.svm);
+    let trader = competitor.pubkey();
+    let collateral = create_ata(&mut market.svm, &competitor, trader, test_mint_address());
+    let atom = create_ata(&mut market.svm, &competitor, trader, market.atoms[0].0);
+    transact(
+        &mut market.svm,
+        &competitor,
+        &[],
+        &[faucet_ix(trader, USER_FUNDS)],
+    )
+    .unwrap();
+    let mut competing_buy = stale.clone();
+    competing_buy.accounts[0].pubkey = trader;
+    competing_buy.accounts[4].pubkey = collateral;
+    competing_buy.accounts[7].pubkey = atom;
+    transact(&mut market.svm, &competitor, &[], &[competing_buy]).unwrap();
+
+    let after = market.snapshot();
+    assert_eq!(after.vault, 1_844_438);
+    assert_eq!(after.collateral, USER_FUNDS);
+    assert_eq!(after.atoms, [0; 4]);
+    assert_eq!(after.supplies, [1_000_000, 0, 0, 0]);
+    assert_eq!(quote(&after).cash, 532_313);
+    assert_eq!(token_balance(&market.svm, collateral), USER_FUNDS - limit);
+    assert_eq!(token_balance(&market.svm, atom), 1_000_000);
+
+    let group_before = market.svm.get_account(&market.group).unwrap();
+    market.rejects(stale, SorsError::SlippageExceeded);
+    assert_eq!(market.svm.get_account(&market.group).unwrap(), group_before);
+    assert_eq!(token_balance(&market.svm, collateral), USER_FUNDS - limit);
+    assert_eq!(token_balance(&market.svm, atom), 1_000_000);
 }
 
 #[test]
