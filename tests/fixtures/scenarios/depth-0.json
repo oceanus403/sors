@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "depth_0_zero_price",
+      "group": "CnKjKLrYXfme3Ri5u1763n3r8U6QUHmwVBeHcEkBV1b4",
+      "leaf_index": 0,
+      "expiry": "-42",
+      "price": "0",
+      "nonce": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "depth": 0,
+      "leaves": [
+        "5dafba30f707a6676f68eb08caab52736a44cf63dc8fc9c4e35567b7632e921a"
+      ],
+      "root": "5dafba30f707a6676f68eb08caab52736a44cf63dc8fc9c4e35567b7632e921a",
+      "siblings": []
+    }
+  ]
+}

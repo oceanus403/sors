@@ -3997,6 +3997,7 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-spl",
+ "solana-sha256-hasher",
  "sors-math",
 ]
 
@@ -4020,10 +4021,14 @@ dependencies = [
  "anchor-spl",
  "base64 0.22.1",
  "litesvm",
+ "serde_json",
+ "sha2 0.10.9",
+ "solana-account",
  "solana-keypair",
  "solana-message",
  "solana-signer",
  "solana-transaction",
+ "solana-transaction-error",
  "sors",
  "sors-math",
 ]

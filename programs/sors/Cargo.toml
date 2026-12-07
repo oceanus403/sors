@@ -23,6 +23,7 @@ custom-panic = []
 [dependencies]
 anchor-lang = { workspace = true, features = ["init-if-needed"] }
 anchor-spl = { workspace = true }
+solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
 sors-math = { workspace = true }
 
 [lints.rust]

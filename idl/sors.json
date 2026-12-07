@@ -2739,7 +2739,8 @@
           }
         },
         {
-          "name": "group"
+          "name": "group",
+          "writable": true
         },
         {
           "name": "vault",

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PublicKey } from "@solana/web3.js";
 import {
-  buildScenarioProof, potential, projectPrices, quoteLpExit, quoteTrade, reserveBound, scenarioLeaf, winnerIndex,
+  buildScenarioProof, potential, projectPrices, quoteLpExit, quoteTrade, reserveBound, scenarioLeaf,
+  scenarioRootFromProof, winnerIndex,
 } from "../src/index.ts";
 import type { Side } from "../src/index.ts";
 
@@ -36,12 +38,6 @@ function decimal(value: string): bigint {
   assert.equal(typeof value, "string", "fixture integer must be a decimal string");
   assert.match(value, /^-?\d+$/);
   return BigInt(value);
-}
-
-function small(value: string, max: bigint): number {
-  const n = decimal(value);
-  assert.ok(n >= 0n && n <= max);
-  return Number(n);
 }
 
 type TradeInput = { b: string; q: string[]; l: string[]; amount: string; mask: number; fee_bps: number; side: Side };
@@ -101,30 +97,78 @@ mathFixture("lp_exit",
 );
 
 type ScenarioCase = {
-  name: string; group: string; expiry: string; leaf_index: string;
-  observations: { price: string; nonce: string }[];
-  expect: { root: string; siblings: string[]; leaf: string };
+  name: string; group: string; expiry: string; leaf_index: number;
+  price: string; nonce: string; depth: number; leaves: string[]; root: string; siblings: string[];
+};
+
+type CompactScenario = {
+  version: number; group: string; expiry: string; depth: number; root: string;
+  leaf_derivation: { price: string; nonce: string; canonical_index: number; canonical_price: string };
+  proofs: { leaf_index: number; siblings: string[] }[];
 };
 
 function hex(bytes: Uint8Array): string { return Buffer.from(bytes).toString("hex"); }
 
+function bytes32(value: string): Buffer {
+  assert.match(value, /^[a-f0-9]{64}$/i);
+  return Buffer.from(value, "hex");
+}
+
+function observations(depth: number, selected: number, price: bigint) {
+  return Array.from({ length: 2 ** depth }, (_, i) => {
+    const index = Buffer.alloc(4);
+    index.writeUInt32LE(i);
+    return { price: i === selected ? price : BigInt(i), nonce: createHash("sha256").update(index).digest() };
+  });
+}
+
 test("committed scenario fixtures", { skip: scenarioFiles.length === 0 && "S05 fixtures not present" }, async t => {
   for (const path of scenarioFiles) {
-    const { version, cases }: { version: number; cases: ScenarioCase[] } = JSON.parse(readFileSync(`${cwd}/${path}`, "utf8"));
-    assert.equal(version, 1);
-    assert.ok(cases.length > 0, path);
-    for (const c of cases) await t.test(c.name, () => {
+    const fixture: { version: number; cases: ScenarioCase[] } | CompactScenario =
+      JSON.parse(readFileSync(`${cwd}/${path}`, "utf8"));
+    assert.equal(fixture.version, 1);
+    if ("leaf_derivation" in fixture) {
+      await t.test(path, () => {
+        const { group, expiry, depth, leaf_derivation: rules, root, proofs } = fixture;
+        assert.equal(depth, 16);
+        assert.equal(rules.price, "index_except_canonical");
+        assert.equal(rules.nonce, "sha256_index_le_u32");
+        const pubkey = new PublicKey(group);
+        const timestamp = decimal(expiry);
+        const derived = observations(depth, rules.canonical_index, decimal(rules.canonical_price));
+        const canonical = buildScenarioProof(pubkey, timestamp, derived, rules.canonical_index);
+        assert.equal(hex(canonical.root), root);
+        assert.deepEqual(proofs.map(p => p.leaf_index), [0, 1, 32767, 32768, rules.canonical_index, 65535]);
+        for (const { leaf_index: index, siblings } of proofs) {
+          assert.equal(siblings.length, depth);
+          assert.equal(hex(scenarioRootFromProof(pubkey, index, timestamp, derived[index], siblings.map(bytes32))), root);
+          if (index === rules.canonical_index) assert.deepEqual(canonical.siblings.map(hex), siblings);
+        }
+      });
+      continue;
+    }
+    assert.ok(fixture.cases.length > 0, path);
+    for (const c of fixture.cases) await t.test(c.name, () => {
       const group = new PublicKey(c.group);
       const expiry = decimal(c.expiry);
-      const index = small(c.leaf_index, 65535n);
-      const observations = c.observations.map(o => {
-        assert.match(o.nonce, /^[a-f0-9]{64}$/i);
-        return { price: decimal(o.price), nonce: Buffer.from(o.nonce, "hex") };
-      });
-      const proof = buildScenarioProof(group, expiry, observations, index);
-      assert.equal(hex(scenarioLeaf(group, index, expiry, observations[index])), c.expect.leaf);
-      assert.equal(hex(proof.root), c.expect.root);
-      assert.deepEqual(proof.siblings.map(hex), c.expect.siblings);
+      const index = c.leaf_index;
+      assert.ok(Number.isInteger(index) && index >= 0 && index < 2 ** c.depth);
+      if (path === "scenarios/invalid.json") {
+        if (c.siblings.length !== c.depth) {
+          assert.equal(c.siblings.length, c.depth + (c.name === "invalid_missing_sibling" ? -1 : 1));
+        } else {
+          assert.notEqual(hex(scenarioRootFromProof(
+            group, index, expiry, { price: decimal(c.price), nonce: bytes32(c.nonce) }, c.siblings.map(bytes32),
+          )), c.root);
+        }
+        return;
+      }
+      const derived = observations(c.depth, index, decimal(c.price));
+      assert.equal(hex(derived[index].nonce), c.nonce);
+      assert.deepEqual(derived.map((o, i) => hex(scenarioLeaf(group, i, expiry, o))), c.leaves);
+      const proof = buildScenarioProof(group, expiry, derived, index);
+      assert.equal(hex(proof.root), c.root);
+      assert.deepEqual(proof.siblings.map(hex), c.siblings);
     });
   }
 });
