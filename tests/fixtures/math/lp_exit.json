@@ -1,0 +1,21 @@
+{"version": 1, "cases": [
+  {"name": "one_third_exact", "vault": "1000", "winning_supply": "400", "lp_supply": "3", "shares": "1", "expect": {"payout": "200"}},
+  {"name": "one_third_floor", "vault": "1000", "winning_supply": "401", "lp_supply": "3", "shares": "1", "expect": {"payout": "199"}},
+  {"name": "last_share_all_equity", "vault": "1000", "winning_supply": "401", "lp_supply": "3", "shares": "3", "expect": {"payout": "599"}},
+  {"name": "two_of_three_floor", "vault": "1000", "winning_supply": "401", "lp_supply": "3", "shares": "2", "expect": {"payout": "399"}},
+  {"name": "zero_equity", "vault": "1000", "winning_supply": "1000", "lp_supply": "10", "shares": "5", "expect": {"payout": "0"}},
+  {"name": "payout_floors_to_zero", "vault": "10", "winning_supply": "9", "lp_supply": "3", "shares": "1", "expect": {"payout": "0"}},
+  {"name": "canceled_no_winners", "vault": "1500000", "winning_supply": "0", "lp_supply": "1500000", "shares": "1", "expect": {"payout": "1"}},
+  {"name": "canceled_all", "vault": "1500000", "winning_supply": "0", "lp_supply": "1500000", "shares": "1500000", "expect": {"payout": "1500000"}},
+  {"name": "donation_residual", "vault": "1500123", "winning_supply": "0", "lp_supply": "1500000", "shares": "750000", "expect": {"payout": "750061"}},
+  {"name": "u64_max_product", "vault": "18446744073709551615", "winning_supply": "0", "lp_supply": "18446744073709551615", "shares": "18446744073709551614", "expect": {"payout": "18446744073709551614"}},
+  {"name": "u64_max_all", "vault": "18446744073709551615", "winning_supply": "0", "lp_supply": "18446744073709551615", "shares": "18446744073709551615", "expect": {"payout": "18446744073709551615"}},
+  {"name": "u64_max_one_share", "vault": "18446744073709551615", "winning_supply": "1", "lp_supply": "18446744073709551615", "shares": "1", "expect": {"payout": "0"}},
+  {"name": "large_floor", "vault": "18446744073709551615", "winning_supply": "12345", "lp_supply": "3", "shares": "2", "expect": {"payout": "12297829382473026180"}},
+  {"name": "zero_shares", "vault": "100", "winning_supply": "0", "lp_supply": "3", "shares": "0", "error": "InvalidAmount"},
+  {"name": "shares_above_supply", "vault": "100", "winning_supply": "0", "lp_supply": "3", "shares": "4", "error": "InvalidAmount"},
+  {"name": "zero_supply", "vault": "100", "winning_supply": "0", "lp_supply": "0", "shares": "1", "error": "InvalidAmount"},
+  {"name": "zero_supply_zero_shares", "vault": "100", "winning_supply": "0", "lp_supply": "0", "shares": "0", "error": "InvalidAmount"},
+  {"name": "vault_below_winning", "vault": "100", "winning_supply": "101", "lp_supply": "3", "shares": "1", "error": "InsufficientReserve"},
+  {"name": "precedence_shares_before_reserve", "vault": "100", "winning_supply": "101", "lp_supply": "3", "shares": "0", "error": "InvalidAmount"}
+]}

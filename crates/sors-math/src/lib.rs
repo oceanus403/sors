@@ -1,7 +1,36 @@
 //! Exact integer arithmetic for the Sors quadratic cost-function market maker.
 //!
 //! All functions are pure, allocation-free and use checked integer arithmetic. Inputs outside
-//! the protocol bounds are rejected with [`MathError`].
+//! the protocol bounds are rejected with [`MathError`]. Market inputs are validated in the order
+//! outcome count, liquidity `b`, then quantity bounds; [`quote_trade`] documents its full order.
+//!
+//! # Integer magnitude analysis
+//!
+//! Bounds (PROTOCOL.md §2): `n <= 8`, `1e6 <= b <= 1e12`, `|q_i| <= Q = 1e12`,
+//! `0 <= l_i <= 1e12`, `1 <= amount <= 1e12`, `fee_bps <= 100`. `i128::MAX ~ 1.7e38 ~ 2^127`,
+//! `u128::MAX ~ 3.4e38`, `u64::MAX ~ 1.8e19`.
+//!
+//! | Quantity | Worst case | Bits |
+//! |---|---|---|
+//! | `A = sum_top_k q` | `|A| <= 8Q = 8e12` | 43 |
+//! | `B = sum_top_k q^2` | `<= 8Q^2 = 8e24` | 83 |
+//! | `k*q_i`, `A - b` | `<= 8e12`, `|A - b| <= 9e12` | 44 |
+//! | price numerator `k*q_i - A + b` | `|.| <= 1.7e13`; stored value `<= k*b <= 8e12` | 44 |
+//! | price denominator `k*b` | `<= 8e12` | 43 |
+//! | potential `N = k*B - (A-b)^2` | both terms in `[0, 8.1e25]`, so `|N| <= 8.1e25` | 87 |
+//! | `D = N_new*k_old - N_old*k_new` | `<= 2*8*8.1e25 ~ 1.3e27` | 91 |
+//! | `d = 2*b*k_old*k_new` | `<= 2*1e12*64 = 1.28e14` | 47 |
+//! | `gross = ceil(D/d)` | `|gross| <= amount <= 1e12` (see below) | 40 |
+//! | `|gross| * fee_bps` | `<= 1e14`; fee `<= 1e10` | 47 |
+//! | buy cash `gross + fee` | `<= 1.01e12` | 40 |
+//! | reserve numerator `b*(n-1)` | `<= 7e12` | 43 |
+//! | LP payout product `(V-W)*s` | `< 2^64 * 2^64 = 2^128` (fits `u128`); payout `<= V-W` | 128 |
+//!
+//! The largest signed intermediate is `|D| < 2^91`, leaving at least 36 bits of `i128`
+//! headroom. `|gross| <= amount` because the gradient of `C` is the price vector `p` in the
+//! simplex, so `C` is 1-Lipschitz in the max norm: `|C(q') - C(q)| <= max_i |q'_i - q_i|`, and the
+//! signed ceiling of a value in `[-amount, amount]` stays in that integer range. Every operation
+//! is nevertheless checked; an overflow returns [`MathError::Overflow`] instead of wrapping.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -69,6 +98,17 @@ pub struct Potential {
     pub k: u8,
 }
 
+impl Potential {
+    /// The denominator `2 * b * k` of this potential for liquidity `b`.
+    pub fn denominator(&self, b: u64) -> MathResult<i128> {
+        validate_b(b)?;
+        2i128
+            .checked_mul(b as i128)
+            .and_then(|x| x.checked_mul(self.k as i128))
+            .ok_or(MathError::Overflow)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TradeQuote {
     pub side: Side,
@@ -97,8 +137,23 @@ fn validate_b(b: u64) -> MathResult<()> {
     }
 }
 
-fn validate_q(q: &[i64]) -> MathResult<()> {
+/// Market inputs in order: outcome count, liquidity, quantity bounds.
+fn validate_market(q: &[i64], b: u64) -> MathResult<()> {
     validate_n(q.len())?;
+    validate_b(b)?;
+    validate_q_bounds(q)
+}
+
+/// Fee in basis points: `0..=MAX_FEE_BPS`.
+pub fn validate_fee(fee_bps: u16) -> MathResult<()> {
+    if fee_bps <= MAX_FEE_BPS {
+        Ok(())
+    } else {
+        Err(MathError::InvalidFee)
+    }
+}
+
+fn validate_q_bounds(q: &[i64]) -> MathResult<()> {
     if q.iter().all(|x| x.unsigned_abs() <= MAX_QUANTITY) {
         Ok(())
     } else {
@@ -158,8 +213,7 @@ fn sorted_order(q: &[i64]) -> [usize; MAX_ATOMS] {
 
 /// Support size `k` and the top-k sums `A = sum q`, `B = sum q^2`.
 fn support(q: &[i64], b: u64) -> MathResult<(u8, i128, i128)> {
-    validate_q(q)?;
-    validate_b(b)?;
+    validate_market(q, b)?;
     let order = sorted_order(q);
     let b = b as i128;
     let (mut a, mut sq) = (0i128, 0i128);
@@ -250,9 +304,7 @@ pub fn cost_delta(q_old: &[i64], q_new: &[i64], b: u64) -> MathResult<i128> {
 
 /// `ceil(|gross| * fee_bps / 10000)`.
 pub fn fee(gross: i128, fee_bps: u16) -> MathResult<u64> {
-    if fee_bps > MAX_FEE_BPS {
-        return Err(MathError::InvalidFee);
-    }
+    validate_fee(fee_bps)?;
     let num = gross
         .unsigned_abs()
         .checked_mul(fee_bps as u128)
@@ -263,6 +315,12 @@ pub fn fee(gross: i128, fee_bps: u16) -> MathResult<u64> {
 }
 
 /// Exact quote and next state for buying or selling `amount` of every atom in `mask`.
+///
+/// Validation order (first failure is returned): `n`, `l.len() == n`, `b`, `fee_bps`, `|q_i|`
+/// bounds, `l_i` bounds, `mask`, `amount`, then for each selected atom in ascending index order
+/// the next `q_i` ([`MathError::InvalidQuantity`]) before the next `l_i`
+/// ([`MathError::LiabilityBound`]), then zero or wrong-sign gross ([`MathError::ZeroQuote`]) and
+/// finally a nonpositive sell payout ([`MathError::ZeroPayout`]).
 pub fn quote_trade(
     q: &[i64],
     l: &[u64],
@@ -273,10 +331,13 @@ pub fn quote_trade(
     side: Side,
 ) -> MathResult<TradeQuote> {
     let n = q.len();
-    validate_q(q)?;
+    validate_n(n)?;
     if l.len() != n {
         return Err(MathError::InvalidOutcomeCount);
     }
+    validate_b(b)?;
+    validate_fee(fee_bps)?;
+    validate_q_bounds(q)?;
     if l.iter().any(|&li| li > MAX_QUANTITY) {
         return Err(MathError::LiabilityBound);
     }
@@ -293,18 +354,18 @@ pub fn quote_trade(
         if mask & (1 << i) == 0 {
             continue;
         }
-        let (qi, li) = match side {
-            Side::Buy => (q[i].checked_add(delta), l[i].checked_add(amount)),
-            Side::Sell => (q[i].checked_sub(delta), l[i].checked_sub(amount)),
-        };
-        let qi = qi.ok_or(MathError::InvalidQuantity)?;
-        let li = li.ok_or(MathError::LiabilityBound)?;
-        if qi.unsigned_abs() > MAX_QUANTITY {
-            return Err(MathError::InvalidQuantity);
+        let qi = match side {
+            Side::Buy => q[i].checked_add(delta),
+            Side::Sell => q[i].checked_sub(delta),
         }
-        if li > MAX_QUANTITY {
-            return Err(MathError::LiabilityBound);
+        .filter(|x| x.unsigned_abs() <= MAX_QUANTITY)
+        .ok_or(MathError::InvalidQuantity)?;
+        let li = match side {
+            Side::Buy => l[i].checked_add(amount),
+            Side::Sell => l[i].checked_sub(amount),
         }
+        .filter(|&x| x <= MAX_QUANTITY)
+        .ok_or(MathError::LiabilityBound)?;
         q_next[i] = qi;
         l_next[i] = li;
     }
@@ -349,8 +410,8 @@ pub fn quote_trade(
 
 /// Minimum initial reserve `R = ceil(b*(n-1)/(2n))`.
 pub fn reserve_bound(b: u64, n: usize) -> MathResult<u64> {
-    validate_b(b)?;
     validate_n(n)?;
+    validate_b(b)?;
     let num = (b as u128) * (n as u128 - 1);
     let den = 2 * n as u128;
     let r = num / den + u128::from(num % den != 0);
