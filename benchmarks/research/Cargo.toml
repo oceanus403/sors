@@ -1,0 +1,10 @@
+[package]
+name = "sors-research"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "=1.0.151"
+sors-math = { path = "../../crates/sors-math" }

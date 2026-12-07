@@ -4005,6 +4005,14 @@ name = "sors-math"
 version = "0.1.0"
 
 [[package]]
+name = "sors-research"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sors-math",
+]
+
+[[package]]
 name = "sors-tests"
 version = "0.1.0"
 dependencies = [
