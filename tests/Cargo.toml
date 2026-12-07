@@ -20,6 +20,9 @@ solana-message = "4"
 solana-transaction = "4"
 solana-signer = "3"
 
+[dev-dependencies]
+base64 = "=0.22.1"
+
 [[test]]
 name = "funding"
 path = "funding/main.rs"

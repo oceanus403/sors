@@ -80,19 +80,29 @@ pub mod sors {
         funding::handle_cancel_group(ctx)
     }
 
-    pub fn split(ctx: Context<Trade>, amount: u64) -> Result<()> {
+    pub fn split<'info>(ctx: Context<'info, Trade<'info>>, amount: u64) -> Result<()> {
         trading::handle_split(ctx, amount)
     }
 
-    pub fn merge(ctx: Context<Trade>, amount: u64) -> Result<()> {
+    pub fn merge<'info>(ctx: Context<'info, Trade<'info>>, amount: u64) -> Result<()> {
         trading::handle_merge(ctx, amount)
     }
 
-    pub fn buy(ctx: Context<Trade>, mask: u16, amount: u64, max_payment: u64) -> Result<()> {
+    pub fn buy<'info>(
+        ctx: Context<'info, Trade<'info>>,
+        mask: u16,
+        amount: u64,
+        max_payment: u64,
+    ) -> Result<()> {
         trading::handle_buy(ctx, mask, amount, max_payment)
     }
 
-    pub fn sell(ctx: Context<Trade>, mask: u16, amount: u64, min_receipt: u64) -> Result<()> {
+    pub fn sell<'info>(
+        ctx: Context<'info, Trade<'info>>,
+        mask: u16,
+        amount: u64,
+        min_receipt: u64,
+    ) -> Result<()> {
         trading::handle_sell(ctx, mask, amount, min_receipt)
     }
 
