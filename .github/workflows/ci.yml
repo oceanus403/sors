@@ -55,6 +55,12 @@ jobs:
           git diff --exit-code -- idl/
           test -z "$(git status --porcelain -- idl/)"
       - run: cargo test --workspace --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:integration --workspace @sors/sdk
 
   node:
     runs-on: ubuntu-24.04

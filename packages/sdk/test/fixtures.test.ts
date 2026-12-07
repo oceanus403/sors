@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { PublicKey } from "@solana/web3.js";
 import {
   buildScenarioProof, potential, projectPrices, quoteLpExit, quoteTrade, reserveBound, scenarioLeaf,
-  scenarioRootFromProof, winnerIndex,
+  scenarioRootFromProof, SorsInstructions, winnerIndex,
 } from "../src/index.ts";
-import type { Side } from "../src/index.ts";
+import type { Group, Side } from "../src/index.ts";
 
 const cwd = fileURLToPath(new URL("../../../tests/fixtures/", import.meta.url));
 const scenarioFiles = globSync("scenarios/*.json", { cwd });
@@ -122,7 +122,8 @@ function observations(depth: number, selected: number, price: bigint) {
   });
 }
 
-test("committed scenario fixtures", { skip: scenarioFiles.length === 0 && "S05 fixtures not present" }, async t => {
+test("committed scenario fixtures", async t => {
+  assert.ok(scenarioFiles.length > 0, "No committed scenario fixtures found");
   for (const path of scenarioFiles) {
     const fixture: { version: number; cases: ScenarioCase[] } | CompactScenario =
       JSON.parse(readFileSync(`${cwd}/${path}`, "utf8"));
@@ -136,13 +137,13 @@ test("committed scenario fixtures", { skip: scenarioFiles.length === 0 && "S05 f
         const pubkey = new PublicKey(group);
         const timestamp = decimal(expiry);
         const derived = observations(depth, rules.canonical_index, decimal(rules.canonical_price));
-        const canonical = buildScenarioProof(pubkey, timestamp, derived, rules.canonical_index);
-        assert.equal(hex(canonical.root), root);
         assert.deepEqual(proofs.map(p => p.leaf_index), [0, 1, 32767, 32768, rules.canonical_index, 65535]);
         for (const { leaf_index: index, siblings } of proofs) {
           assert.equal(siblings.length, depth);
+          const built = buildScenarioProof(pubkey, timestamp, derived, index);
+          assert.equal(hex(built.root), root);
+          assert.deepEqual(built.siblings.map(hex), siblings);
           assert.equal(hex(scenarioRootFromProof(pubkey, index, timestamp, derived[index], siblings.map(bytes32))), root);
-          if (index === rules.canonical_index) assert.deepEqual(canonical.siblings.map(hex), siblings);
         }
       });
       continue;
@@ -154,12 +155,22 @@ test("committed scenario fixtures", { skip: scenarioFiles.length === 0 && "S05 f
       const index = c.leaf_index;
       assert.ok(Number.isInteger(index) && index >= 0 && index < 2 ** c.depth);
       if (path === "scenarios/invalid.json") {
+        const observation = { price: decimal(c.price), nonce: bytes32(c.nonce) };
+        const siblings = c.siblings.map(bytes32);
+        const state: Group = {
+          version: 1, bump: 0, status: "Frozen", n: 2, fee_bps: 0, depth: c.depth,
+          atom_init_mask: 3, lp_mint_bump: 0, atom_mint_bumps: Array(8).fill(0),
+          asset_label_len: 1, asset_label: [88, ...Array(11).fill(0)], creator: group, group_id: 0n,
+          expiry, strikes: [100n, ...Array<bigint>(6).fill(0n)], b: 1_000_000n, root: bytes32(c.root),
+          leaf_index: index, q: Array<bigint>(8).fill(0n), l: Array<bigint>(8).fill(0n),
+          winner: null, terminal_price: null,
+        };
+        assert.throws(() => new SorsInstructions().buildResolve({ address: group, state }, PublicKey.default,
+          observation, siblings), { message: "InvalidProof" });
         if (c.siblings.length !== c.depth) {
           assert.equal(c.siblings.length, c.depth + (c.name === "invalid_missing_sibling" ? -1 : 1));
         } else {
-          assert.notEqual(hex(scenarioRootFromProof(
-            group, index, expiry, { price: decimal(c.price), nonce: bytes32(c.nonce) }, c.siblings.map(bytes32),
-          )), c.root);
+          assert.notEqual(hex(scenarioRootFromProof(group, index, expiry, observation, siblings)), c.root);
         }
         return;
       }
