@@ -2,8 +2,12 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 repeat=false
+seed=false
 if [[ ${1:-} == --repeat ]]; then
   repeat=true
+  shift
+elif [[ ${1:-} == --seed-markets ]]; then
+  seed=true
   shift
 fi
 if [[ ! -d target || ! -d packages/sdk/dist ]]; then
@@ -53,6 +57,13 @@ for ((attempt = 0; attempt < 60; attempt++)); do
       const bytes = readFileSync(process.argv[1]);
       console.log(new PublicKey(createHash("sha256").update(bytes).digest()).toBase58());
     ' "$work/ledger/genesis.bin")
+    if [[ $seed == true ]]; then
+      solana-keygen new --no-bip39-passphrase --silent --outfile "$work/seeder.json" >/dev/null
+      chmod 600 "$work/seeder.json"
+      solana --url "$rpc" --commitment confirmed airdrop 5 "$(solana-keygen pubkey "$work/seeder.json")" >/dev/null
+      node tests/e2e/seed-markets.mts "$rpc" "$genesis" "$work/seeder.json"
+      exit
+    fi
     scripts/localnet/demo "$@" --rpc-url "$rpc" --expected-genesis-hash "$genesis"
     if [[ $repeat == true ]]; then
       scripts/localnet/demo "$@" --rpc-url "$rpc" --expected-genesis-hash "$genesis" | tee "$work/repeat.log"

@@ -53,3 +53,32 @@ to 60 seconds on localnet and 180 on Devnet; use `--expiry-seconds` for a slower
 RPC. Proof inputs come from `tests/fixtures/scenarios`: n=4 uses a depth-0
 observation and n=8 derives the compact depth-16 tree. Roots are rebuilt for
 the demo's group and expiry. These public test scenarios are not an oracle.
+
+### Seed open scenario markets
+
+```sh
+scripts/devnet/seed-markets --keypair "$SORS_KEYPAIR"
+tests/e2e/run --seed-markets
+```
+
+The Devnet command uses the existing deployed program; it does not deploy or
+need the deployment key. An optional `--program-keypair` (or
+`SORS_PROGRAM_KEYPAIR`) verifies the program address only. It accepts the same
+payer, program ID and RPC flags/environment variables as smoke. For a standalone
+local run, pass `--localnet --expected-genesis-hash HASH --keypair PATH` with a
+funded local-only payer and the hash from the trusted local ledger.
+
+The command writes `<fixture-name> <group-address>` to stdout and progress to
+stderr. With the same payer, it verifies and skips existing groups, including
+expired ones, and stops on a parameter mismatch. An interrupted Funding group
+is reported as not open and skipped without adding funds. Opening and its seed
+trades/conversions are atomic per market.
+
+The published [seed fixtures](../tests/fixtures/scenarios/seed-markets.json)
+describe the price partitions and contain the terminal price and nonce for
+settlement. Rebuild the depth-0 proof with SDK `buildScenarioProof`, using the
+actual group address and its on-chain expiry instead of the fixture's sample
+address and expiry. The on-chain labels use `SCN` for scenario; prices are
+illustrative, not from an oracle. LP funds come from the test USDC faucet.
+All initial trades and conversions are seeded by the deployer, not organic
+market activity.

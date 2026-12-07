@@ -84,6 +84,9 @@ jobs:
         run: |
           npm run build
           tests/e2e/run
+      - name: Local validator market seed E2E
+        timeout-minutes: 4
+        run: tests/e2e/run --seed-markets
 
   node:
     runs-on: ubuntu-24.04

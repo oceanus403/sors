@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "sol-150",
+      "asset_label": "SOL/USD SCN",
+      "description": "SOL/USD terminal-price partition with illustrative USD strikes at 150. Resolves to the published $162 scenario, not a live oracle or market price.",
+      "days": 30,
+      "strikes": [
+        "150000000"
+      ],
+      "b": "40000000",
+      "fee_bps": 20,
+      "lp": "40000000",
+      "buy": "4000000",
+      "atom": 1,
+      "group": "CnKjKLrYXfme3Ri5u1763n3r8U6QUHmwVBeHcEkBV1b4",
+      "leaf_index": 0,
+      "expiry": "0",
+      "price": "162000000",
+      "nonce": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "depth": 0,
+      "leaves": [
+        "4355916b278f36cf14b826d35444eed0e5097e44ec983a5ffd5a45f504115c94"
+      ],
+      "root": "4355916b278f36cf14b826d35444eed0e5097e44ec983a5ffd5a45f504115c94",
+      "siblings": []
+    },
+    {
+      "name": "btc-3",
+      "asset_label": "BTC/USD SCN",
+      "description": "BTC/USD terminal-price partition with illustrative USD strikes at 90000, 110000. Resolves to the published $102000 scenario, not a live oracle or market price.",
+      "days": 45,
+      "strikes": [
+        "90000000000",
+        "110000000000"
+      ],
+      "b": "60000000",
+      "fee_bps": 25,
+      "lp": "60000000",
+      "buy": "6000000",
+      "atom": 1,
+      "wrap_mask": 3,
+      "group": "CnKjKLrYXfme3Ri5u1763n3r8U6QUHmwVBeHcEkBV1b4",
+      "leaf_index": 0,
+      "expiry": "0",
+      "price": "102000000000",
+      "nonce": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "depth": 0,
+      "leaves": [
+        "0b4dc925de70607c6fa62d93f64b0a2865ff773d5d41c4a0512cc2ff173b56ea"
+      ],
+      "root": "0b4dc925de70607c6fa62d93f64b0a2865ff773d5d41c4a0512cc2ff173b56ea",
+      "siblings": []
+    },
+    {
+      "name": "eth-4",
+      "asset_label": "ETH/USD SCN",
+      "description": "ETH/USD terminal-price partition with illustrative USD strikes at 2400, 3000, 3600. Resolves to the published $3250 scenario, not a live oracle or market price.",
+      "days": 60,
+      "strikes": [
+        "2400000000",
+        "3000000000",
+        "3600000000"
+      ],
+      "b": "80000000",
+      "fee_bps": 20,
+      "lp": "80000000",
+      "buy": "8000000",
+      "atom": 2,
+      "wrap_mask": 6,
+      "group": "CnKjKLrYXfme3Ri5u1763n3r8U6QUHmwVBeHcEkBV1b4",
+      "leaf_index": 0,
+      "expiry": "0",
+      "price": "3250000000",
+      "nonce": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "depth": 0,
+      "leaves": [
+        "c4d87d1cffde0dfdd51593ac7658d40fd9707e8401f3039c37a8bf7ca88d3cf2"
+      ],
+      "root": "c4d87d1cffde0dfdd51593ac7658d40fd9707e8401f3039c37a8bf7ca88d3cf2",
+      "siblings": []
+    },
+    {
+      "name": "sol-6",
+      "asset_label": "SOL/USD SCN",
+      "description": "SOL/USD terminal-price partition with illustrative USD strikes at 100, 125, 150, 175, 200. Resolves to the published $142 scenario, not a live oracle or market price.",
+      "days": 75,
+      "strikes": [
+        "100000000",
+        "125000000",
+        "150000000",
+        "175000000",
+        "200000000"
+      ],
+      "b": "100000000",
+      "fee_bps": 30,
+      "lp": "100000000",
+      "buy": "10000000",
+      "atom": 3,
+      "group": "CnKjKLrYXfme3Ri5u1763n3r8U6QUHmwVBeHcEkBV1b4",
+      "leaf_index": 0,
+      "expiry": "0",
+      "price": "142000000",
+      "nonce": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "depth": 0,
+      "leaves": [
+        "3021a48ea1f73bed565359f3b70c7d202b970e8aadfcbf661df04f270aa49419"
+      ],
+      "root": "3021a48ea1f73bed565359f3b70c7d202b970e8aadfcbf661df04f270aa49419",
+      "siblings": []
+    },
+    {
+      "name": "btc-8",
+      "asset_label": "BTC/USD SCN",
+      "description": "BTC/USD terminal-price partition with illustrative USD strikes at 65000, 75000, 85000, 95000, 105000, 115000, 130000. Resolves to the published $107500 scenario, not a live oracle or market price.",
+      "days": 90,
+      "strikes": [
+        "65000000000",
+        "75000000000",
+        "85000000000",
+        "95000000000",
+        "105000000000",
+        "115000000000",
+        "130000000000"
+      ],
+      "b": "120000000",
+      "fee_bps": 20,
+      "lp": "120000000",
+      "buy": "12000000",
+      "atom": 4,
+      "group": "CnKjKLrYXfme3Ri5u1763n3r8U6QUHmwVBeHcEkBV1b4",
+      "leaf_index": 0,
+      "expiry": "0",
+      "price": "107500000000",
+      "nonce": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "depth": 0,
+      "leaves": [
+        "24aaa5d5415d6f94ce8a4d031c4888f8fdf15e9f6c082c6f75c75c3b12548c61"
+      ],
+      "root": "24aaa5d5415d6f94ce8a4d031c4888f8fdf15e9f6c082c6f75c75c3b12548c61",
+      "siblings": []
+    },
+    {
+      "name": "eth-2",
+      "asset_label": "ETH/USD SCN",
+      "description": "ETH/USD terminal-price partition with illustrative USD strikes at 3200. Resolves to the published $2940 scenario, not a live oracle or market price.",
+      "days": 120,
+      "strikes": [
+        "3200000000"
+      ],
+      "b": "50000000",
+      "fee_bps": 15,
+      "lp": "50000000",
+      "buy": "5000000",
+      "atom": 0,
+      "group": "CnKjKLrYXfme3Ri5u1763n3r8U6QUHmwVBeHcEkBV1b4",
+      "leaf_index": 0,
+      "expiry": "0",
+      "price": "2940000000",
+      "nonce": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "depth": 0,
+      "leaves": [
+        "9658121d3fe6eb2f342f8972ef170a4ec58cdc502dbb40ee4ae3d9fcb158445d"
+      ],
+      "root": "9658121d3fe6eb2f342f8972ef170a4ec58cdc502dbb40ee4ae3d9fcb158445d",
+      "siblings": []
+    }
+  ]
+}

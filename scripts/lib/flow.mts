@@ -5,9 +5,10 @@ import { TOKEN_PROGRAM_ID, unpackAccount, unpackMint } from "@solana/spl-token";
 import { SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
 import type { Connection, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import {
-  allMask, buildCreateUserAta, decodeConfig, decodeSorsAccount, deriveAta, getSorsIdl, maskIndices,
+  allMask, buildCreateUserAta, decodeSorsAccount, deriveAta, getSorsIdl, maskIndices,
   projectPrices, SorsInstructions,
 } from "@sors/sdk";
+import { ensureConfig } from "./config.mts";
 import { demoScenario } from "./scenarios.mts";
 import { transactionRunner } from "./transactions.mts";
 
@@ -32,24 +33,9 @@ export async function runFlow(connection: Connection, payer: Keypair, programId:
     assert.ok(info, `Missing account ${key}`);
     return info;
   };
-  const initialConfig = await connection.getAccountInfo(config);
-  if (!initialConfig) await send(null, "initialize_config", ix.buildInitializeConfig(user), { setup: true });
-  const configInfo = initialConfig ?? await account(config);
-  assert.equal(configInfo.owner.toBase58(), programId.toBase58(), "Config account owner mismatch");
-  assert.equal(configInfo.executable, false, "Config must be a data account");
-  const configState = decodeConfig(configInfo.data);
-  assert.deepEqual({ ...configState, test_mint: configState.test_mint.toBase58() }, {
-    version: 1, bump: address.config().bump, test_mint_bump: address.testMint().bump,
-    test_mint: collateralMint.toBase58(),
-  }, "Config contents mismatch");
-  const mintInfo = await account(collateralMint);
-  assert.equal(mintInfo.owner.toBase58(), TOKEN_PROGRAM_ID.toBase58(), "Test mint owner mismatch");
-  const mint = unpackMint(collateralMint, mintInfo, TOKEN_PROGRAM_ID);
-  assert.deepEqual({
-    mintAuthority: mint.mintAuthority?.toBase58(), freezeAuthority: mint.freezeAuthority?.toBase58() ?? null,
-    decimals: mint.decimals, initialized: mint.isInitialized,
-  }, { mintAuthority: config.toBase58(), freezeAuthority: null, decimals: 6, initialized: true }, "Test mint parameters mismatch");
-  if (initialConfig) console.log(`Verified existing config ${config}; skipping initialize_config`);
+  const existingConfig = await ensureConfig(connection, ix, user,
+    instruction => send(null, "initialize_config", instruction, { setup: true }));
+  if (existingConfig) console.log(`Verified existing config ${config}; skipping initialize_config`);
   await send(null, "create_collateral_ata", buildCreateUserAta(user, user, collateralMint), { setup: true });
   const initialCollateral = unpackAccount(collateralAta, await account(collateralAta), TOKEN_PROGRAM_ID).amount;
   await send(null, "faucet", ix.buildFaucet(user, FAUCET));

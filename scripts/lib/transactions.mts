@@ -9,17 +9,18 @@ export const COMPUTE_UNITS = 1_400_000;
 
 export function transactionRunner(
   connection: Pick<Connection, "getLatestBlockhash" | "simulateTransaction" | "sendRawTransaction" | "getTransaction">,
-  payer: Keypair, measure: boolean, checkGenesis: () => Promise<void>,
+  payer: Keypair, measure: boolean, checkGenesis: () => Promise<void>, log = console.log,
 ) {
   const rows: Record<string, unknown>[] = [];
 
-  async function send(n: number | null, operation: string, instruction: TransactionInstruction,
+  async function send(n: number | null, operation: string, instruction: TransactionInstruction | readonly TransactionInstruction[],
     options: { setup?: boolean; error?: string } = {}) {
     await checkGenesis();
     const { blockhash } = await connection.getLatestBlockhash();
     const message = new TransactionMessage({
       payerKey: payer.publicKey, recentBlockhash: blockhash,
-      instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: COMPUTE_UNITS }), instruction],
+      instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: COMPUTE_UNITS }),
+        ...("programId" in instruction ? [instruction] : instruction)],
     }).compileToLegacyMessage();
     const tx = new VersionedTransaction(message);
     tx.sign([payer]);
@@ -35,7 +36,7 @@ export function transactionRunner(
       `FAIL n=${n} ${operation} simulation (${wire.length} bytes, ${simulation.unitsConsumed} CU): ${simulation.logs?.join("\n")}`);
 
     const signature = await connection.sendRawTransaction(wire, { skipPreflight: true, maxRetries: 3 });
-    console.log(`n=${n ?? "-"} ${operation}: ${signature}`);
+    log(`n=${n ?? "-"} ${operation}: ${signature}`);
     const deadline = Date.now() + 45_000;
     for (;;) {
       const confirmed = await connection.getTransaction(signature, {
