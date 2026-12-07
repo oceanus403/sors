@@ -1,6 +1,6 @@
-# Sors
+# Sors — Coherent markets. Shared liquidity. Verifiable solvency.
 
-Sors is a capital-efficient combinatorial prediction market protocol on Solana. It prices related contracts through one deterministic on-chain market maker, backs them with shared collateral, and lets traders convert between assets with equivalent settlement payoffs.
+Sors is a capital-efficient combinatorial prediction market protocol on Solana. Related markets share a common outcome space, enabling coherent pricing, composable outcome assets, and unified collateral management. The protocol combines convex cost-function market making with payoff-preserving asset conversion and on-chain solvency verification.
 
 ## Why group related markets?
 
@@ -24,6 +24,12 @@ Sors gives related claims one outcome space, one liquidity pool, and a shared va
 | Equivalent positions | No native conversion between books | Split and merge complete sets at par; wrap and unwrap unions atomically |
 
 See the [protocol and mathematics](docs/PROTOCOL.md) for the loss bound and solvency proof, and the [research benchmarks](benchmarks/research/README.md) for reproducible synthetic comparisons with explicitly defined independent and LMSR baselines.
+
+## What Sors offers
+
+- **Traders:** Trade composite range and threshold positions with exact quotes for a given market state. Convert holdings without changing their settlement payoffs by splitting or merging complete sets and wrapping or unwrapping unions of atoms.
+- **Liquidity providers:** Fund one pool across all intervals in a group, with an opening reserve sized to the market maker’s bounded loss. After settlement, redeem shares for a pro-rata portion of the collateral remaining after reserving for outstanding winning claims.
+- **Developers:** Quote trades and build transactions with [`@sors/sdk`](packages/sdk/README.md), use the [Anchor IDL](idl/sors.json) to integrate directly, or reproduce prices and reserve calculations with the [`sors-math` Rust crate](crates/sors-math/).
 
 ## Build and integrate
 
