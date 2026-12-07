@@ -1,6 +1,7 @@
 //! Cross-module integration tests.
 
 mod adversarial;
+mod exhaustive;
 mod market;
 mod randomized;
 

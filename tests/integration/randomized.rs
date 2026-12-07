@@ -51,12 +51,21 @@ fn mixed_transactions_preserve_invariants() {
     let (a, a_model) = open_market(&mut svm, &alice, 1);
     let (b, b_model) = open_market(&mut svm, &bob, 2);
     let markets = [&a, &b];
+    let financial_keys = markets.map(|market| market.keys().collect::<Vec<_>>());
     let users = [&alice, &bob];
     let mut models = [a_model, b_model];
     let mut rng = Xorshift(0x50_52_53_24_08_a1_b2_c3);
     let mut counts = [[0; 12]; 2];
     for index in 0..OPERATIONS {
         let branch = index % markets.len();
+        // I13: The other market must not change, even on a successful transaction.
+        let idle = &financial_keys[1 - branch];
+        let snapshot = |svm: &LiteSVM| {
+            idle.iter()
+                .map(|key| svm.get_account(key))
+                .collect::<Vec<_>>()
+        };
+        let before = snapshot(&svm);
         let (market, user, model, counts) = (
             markets[branch],
             users[branch],
@@ -165,6 +174,7 @@ fn mixed_transactions_preserve_invariants() {
         } else if operation >= 9 {
             counts[operation] += 1;
         }
+        assert_eq!(snapshot(&svm), before);
         for (model, market) in models.iter().zip(markets) {
             model.check(&svm, market);
         }

@@ -4449,11 +4449,6 @@
       "code": 6032,
       "name": "NotWinningOutcome",
       "msg": "Claim is not the winning outcome"
-    },
-    {
-      "code": 6033,
-      "name": "NotImplemented",
-      "msg": "Instruction handler not yet available"
     }
   ],
   "types": [

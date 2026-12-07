@@ -1,6 +1,6 @@
 use anchor_lang::error::ErrorCode;
-use anchor_lang::prelude::Pubkey;
-use anchor_lang::solana_program::system_program;
+use anchor_lang::prelude::{Clock, Pubkey};
+use anchor_lang::solana_program::{program_option::COption, program_pack::Pack, system_program};
 use anchor_lang::{AccountDeserialize, InstructionData};
 use anchor_spl::associated_token;
 use anchor_spl::token::spl_token::{self, error::TokenError};
@@ -10,7 +10,10 @@ use sha2::{Digest, Sha256};
 use solana_signer::Signer;
 use solana_transaction::{AccountMeta, Instruction, InstructionError, TransactionError};
 use sors::{accounts, errors::SorsError, instruction, Group, GroupStatus, Wrapper};
-use sors_math::{all_mask, maximum_liability, quote_lp_exit, quote_trade, Side};
+use sors_math::{
+    all_mask, maximum_liability, project_prices, quote_lp_exit, quote_trade, validate_strikes,
+    winner_index, Side,
+};
 use sors_tests::*;
 
 pub const B: u64 = 4_000_000;
@@ -32,10 +35,29 @@ pub struct Proof {
     pub price: u64,
     pub nonce: [u8; 32],
     pub root: [u8; 32],
-    pub sibling: [u8; 32],
+    pub siblings: Vec<[u8; 32]>,
 }
 
 impl Proof {
+    pub fn single(group: Pubkey, expiry: i64, price: u64) -> Self {
+        let nonce = [17; 32];
+        let root = hash(&[
+            sors::SCENARIO_LEAF_DOMAIN,
+            group.as_ref(),
+            &0u32.to_le_bytes(),
+            &expiry.to_le_bytes(),
+            &price.to_le_bytes(),
+            &nonce,
+        ]);
+        Self {
+            expiry,
+            price,
+            nonce,
+            root,
+            siblings: vec![],
+        }
+    }
+
     fn from_fixture(group: Pubkey) -> Self {
         let fixtures: Value =
             serde_json::from_str(include_str!("../fixtures/scenarios/depth-1.json")).unwrap();
@@ -80,7 +102,7 @@ impl Proof {
             price,
             nonce,
             root,
-            sibling,
+            siblings: vec![sibling],
         }
     }
 }
@@ -130,6 +152,7 @@ pub fn reject(
             .map(|key| svm.get_account(key))
             .collect::<Vec<_>>()
     };
+    // I11: Compare full account records, including absent accounts, across every rejection.
     let before = snapshot(svm);
     let failure = transact(svm, payer, &[], ixs).expect_err("transaction should fail");
     assert_eq!(
@@ -174,7 +197,7 @@ impl Market {
                 b: B,
                 fee_bps: FEE_BPS,
                 root: self.proof.root,
-                depth: 1,
+                depth: self.proof.siblings.len() as u8,
                 leaf_index: 0,
             },
         )
@@ -204,6 +227,14 @@ impl Market {
 
     pub fn all(&self) -> u16 {
         all_mask(self.n).unwrap()
+    }
+
+    pub fn checked_wrapper_mask(&self) -> u16 {
+        if self.n == 3 {
+            0b11
+        } else {
+            MASK
+        }
     }
 
     pub fn indices(&self, mask: u16) -> impl Iterator<Item = usize> {
@@ -354,7 +385,7 @@ impl Market {
             instruction::Resolve {
                 price: self.proof.price,
                 nonce: self.proof.nonce,
-                siblings: vec![self.proof.sibling],
+                siblings: self.proof.siblings.clone(),
             },
         )
     }
@@ -405,6 +436,7 @@ impl Market {
     }
 
     pub fn keys(&self) -> impl Iterator<Item = Pubkey> + '_ {
+        let mask = self.checked_wrapper_mask();
         [
             config_address(),
             test_mint_address(),
@@ -413,15 +445,34 @@ impl Market {
             self.addresses.lp_mint,
             self.cash(),
             ata(self.user, self.addresses.lp_mint),
-            self.wrapper(MASK),
-            self.wrapper_mint(MASK),
-            ata(self.user, self.wrapper_mint(MASK)),
+            self.wrapper(mask),
+            self.wrapper_mint(mask),
+            ata(self.user, self.wrapper_mint(mask)),
         ]
         .into_iter()
-        .chain((0..self.n).flat_map(|i| [self.mint(i), self.claim(i), self.escrow(MASK, i)]))
+        .chain((0..self.n).flat_map(move |i| [self.mint(i), self.claim(i), self.escrow(mask, i)]))
     }
 }
 
+fn checked_token(svm: &LiteSVM, key: Pubkey, authority: Pubkey, mint: Pubkey) -> u64 {
+    let account = svm.get_account(&key).unwrap();
+    assert_eq!(account.owner, TOKEN);
+    let token = spl_token::state::Account::unpack(&account.data).unwrap();
+    assert_eq!((token.owner, token.mint), (authority, mint));
+    assert_eq!(token.delegate, COption::None);
+    assert_eq!(token.close_authority, COption::None);
+    token.amount
+}
+
+fn checked_mint(svm: &LiteSVM, key: Pubkey, authority: Pubkey) -> u64 {
+    let mint = read_mint(svm, key);
+    assert_eq!(mint.mint_authority, COption::Some(authority));
+    assert_eq!(mint.freeze_authority, COption::None);
+    assert_eq!(mint.decimals, sors::TOKEN_DECIMALS);
+    mint.supply
+}
+
+#[derive(Clone)]
 pub struct Ledger {
     total_cash: u64,
     pub cash: u64,
@@ -459,46 +510,127 @@ impl Ledger {
 
     pub fn check(&self, svm: &LiteSVM, market: &Market) {
         let group = market.group(svm);
+        let group_key = market.addresses.group;
+        // I01: Compare the immutable partition and check each threshold and its successor.
+        assert_eq!(group.n(), market.n);
+        let strikes = group.active_strikes();
+        assert_eq!(strikes, market.strikes());
+        validate_strikes(strikes).unwrap();
+        assert_eq!(winner_index(strikes, 0), Ok(0));
+        for (i, &strike) in strikes.iter().enumerate() {
+            assert_eq!(winner_index(strikes, strike), Ok(i as u8));
+            assert_eq!(winner_index(strikes, strike + 1), Ok(i as u8 + 1));
+        }
+        assert_eq!(winner_index(strikes, u64::MAX), Ok(group.n - 1));
+
+        // I02: Exact nonnegative (u128) prices form a simplex and all unions are additive.
+        let prices = project_prices(&group.q[..market.n], group.b).unwrap();
+        assert!(prices.denominator > 0);
+        assert_eq!(prices.numerators.iter().sum::<u128>(), prices.denominator);
+        assert!(prices.numerators[market.n..].iter().all(|&p| p == 0));
+        for mask in 1..=market.all() {
+            let sum = market.indices(mask).map(|i| prices.numerators[i]).sum();
+            assert_eq!(prices.mask_numerator(mask), Ok(sum));
+        }
+
+        // I03/I06: Trade steps use exact quotes and slippage; split/merge steps change l and cash
+        // at par. Compare the resulting q, l, fee configuration, and both sides of the transfer.
         assert_eq!(group.status, self.status);
         assert_eq!(group.b, B);
         assert_eq!(group.fee_bps, FEE_BPS);
-        assert_eq!(group.active_strikes(), market.strikes());
+        assert_eq!(group.q, self.q);
+        assert_eq!(group.l, self.l);
+        // I10: Check commitment and winner after permissionless settlement, never before expiry.
         assert_eq!(group.expiry, market.proof.expiry);
         assert_eq!(group.root, market.proof.root);
+        assert_eq!(group.leaf_index, 0);
+        assert_eq!(usize::from(group.depth), market.proof.siblings.len());
         assert_eq!(group.winner.map(usize::from), self.winner);
         assert_eq!(
             group.terminal_price,
             self.winner.map(|_| market.proof.price)
         );
-        assert_eq!(group.q, self.q);
-        assert_eq!(group.l, self.l);
-        assert_eq!(token_balance(svm, market.cash()), self.cash);
-        assert_eq!(token_balance(svm, market.addresses.vault), self.vault);
-        assert_eq!(self.cash + self.vault, CASH);
-        assert_eq!(read_mint(svm, test_mint_address()).supply, self.total_cash);
-        assert_eq!(read_mint(svm, market.addresses.lp_mint).supply, self.lp);
-        if svm
-            .get_account(&ata(market.user, market.addresses.lp_mint))
-            .is_some()
-        {
-            assert_eq!(
-                token_balance(svm, ata(market.user, market.addresses.lp_mint)),
-                self.lp
-            );
+        if matches!(group.status, GroupStatus::Frozen | GroupStatus::Resolved) {
+            assert!(svm.get_sysvar::<Clock>().unix_timestamp >= group.expiry);
         }
-        for i in 0..market.n {
+        if let Some(price) = group.terminal_price {
+            assert_eq!(group.winner, Some(winner_index(strikes, price).unwrap()));
+        }
+        // I08/I13: Each financial account has the canonical address, token program, mint,
+        // and authority for this group or its user. The two-group trace also checks the idle group.
+        assert_eq!(
+            GroupAddresses::new(group.creator, group.group_id).group,
+            group_key
+        );
+        assert_eq!(group.creator, market.user);
+        let collateral = test_mint_address();
+        let cash = checked_token(svm, market.cash(), market.user, collateral);
+        let vault = checked_token(svm, market.addresses.vault, group_key, collateral);
+        assert_eq!((cash, vault), (self.cash, self.vault));
+        assert_eq!(self.cash + self.vault, CASH);
+        assert_eq!(
+            checked_mint(svm, collateral, config_address()),
+            self.total_cash
+        );
+        // I09: Shares and live vault match the model in every phase, including locked phases;
+        // exit attempts in Open/Frozen reject and resolved exits must satisfy I05 below.
+        let lp_mint = market.addresses.lp_mint;
+        assert_eq!(checked_mint(svm, lp_mint, group_key), self.lp);
+        let lp_ata = ata(market.user, lp_mint);
+        if self.lp > 0 || svm.get_account(&lp_ata).is_some() {
+            assert_eq!(checked_token(svm, lp_ata, market.user, lp_mint), self.lp);
+        }
+        // I12: Enforce stored quantity bounds and require unused slots to stay zero.
+        assert!(group
+            .q
+            .iter()
+            .all(|q| q.unsigned_abs() <= sors::MAX_QUANTITY));
+        assert!(group.l.iter().all(|&l| l <= sors::MAX_QUANTITY));
+        assert_eq!(group.q[market.n..], [0; 8][market.n..]);
+        assert_eq!(group.l[market.n..], [0; 8][market.n..]);
+        // I07: Each selected canonical escrow covers live wrapper supply. The observed atom
+        // supplies and l must still match the model, which leaves them unchanged on conversions.
+        let mask = market.checked_wrapper_mask();
+        let wrapper_key = market.wrapper(mask);
+        let wrapper_supply = svm.get_account(&wrapper_key).map_or(0, |account| {
+            assert_eq!(account.owner, sors::ID);
+            let wrapper = Wrapper::try_deserialize(&mut account.data.as_slice()).unwrap();
+            assert_eq!(
+                (wrapper.group, wrapper.mask, wrapper.active),
+                (group_key, mask, self.active)
+            );
+            if self.active {
+                assert_eq!(wrapper.escrow_init_mask, mask);
+            }
+            let mint = market.wrapper_mint(mask);
+            let supply = checked_mint(svm, mint, wrapper_key);
+            let user_wrapper = ata(market.user, mint);
+            if svm.get_account(&user_wrapper).is_some() {
+                assert_eq!(checked_token(svm, user_wrapper, market.user, mint), supply);
+            }
+            supply
+        });
+        assert_eq!(wrapper_supply, self.wrapped);
+        let mut supplies = [0; sors::MAX_ATOMS];
+        for (i, actual_supply) in supplies.iter_mut().enumerate().take(market.n) {
             let supply = self.claims[i] + self.escrow[i];
+            let mint = market.mint(i);
             if group.atom_init_mask & (1 << i) != 0 {
-                assert_eq!(read_mint(svm, market.mint(i)).supply, supply);
+                *actual_supply = checked_mint(svm, mint, group_key);
             }
-            if svm.get_account(&market.claim(i)).is_some() {
-                assert_eq!(token_balance(svm, market.claim(i)), self.claims[i]);
+            assert_eq!(*actual_supply, supply);
+            let claim = market.claim(i);
+            if self.claims[i] > 0 || svm.get_account(&claim).is_some() {
+                assert_eq!(checked_token(svm, claim, market.user, mint), self.claims[i]);
             }
-            if svm.get_account(&market.escrow(MASK, i)).is_some() {
-                assert_eq!(token_balance(svm, market.escrow(MASK, i)), self.escrow[i]);
-                assert!(self.escrow[i] >= self.wrapped);
+            let escrow = market.escrow(mask, i);
+            if self.active && mask & (1 << i) != 0 || svm.get_account(&escrow).is_some() {
+                let backing = checked_token(svm, escrow, wrapper_key, mint);
+                assert_eq!(backing, self.escrow[i]);
+                assert!(backing >= wrapper_supply);
             }
-            assert!(supply <= self.l[i]);
+            // I04: Holder burns may lower live supply, but not the conservative l.
+            assert!(*actual_supply <= group.l[i]);
             if self.winner.is_none() {
                 assert_eq!(
                     i64::try_from(self.l[i]).unwrap(),
@@ -507,24 +639,16 @@ impl Ledger {
             }
         }
         if let Some(winner) = self.winner {
-            assert!(self.vault >= self.claims[winner] + self.escrow[winner]);
+            // I05: The live winning mint includes escrowed atoms. The redemption model
+            // subtracts the same quantity from that supply and from the vault.
+            assert!(vault >= supplies[winner]);
         } else {
-            assert!(self.vault >= maximum_liability(&self.l[..market.n]).unwrap());
+            assert!(vault >= maximum_liability(&group.l[..market.n]).unwrap());
         }
-        if let Some(account) = svm.get_account(&market.wrapper(MASK)) {
-            let wrapper = Wrapper::try_deserialize(&mut account.data.as_slice()).unwrap();
-            assert_eq!(wrapper.group, market.addresses.group);
-            assert_eq!(wrapper.mask, MASK);
-            assert_eq!(wrapper.active, self.active);
-            assert_eq!(
-                read_mint(svm, market.wrapper_mint(MASK)).supply,
-                self.wrapped
-            );
-            let user_wrapper = ata(market.user, market.wrapper_mint(MASK));
-            if svm.get_account(&user_wrapper).is_some() {
-                assert_eq!(token_balance(svm, user_wrapper), self.wrapped);
-            }
-        }
+        // I11 is checked around expected failures by reject().
+        // I14: This suite executes the SBF program in the local VM without RPC or an
+        // authorization service. Cluster restrictions themselves are tested by client tooling.
+        assert!(svm.get_account(&sors::ID).unwrap().executable);
     }
 
     pub fn set(&mut self, market: &Market, amount: u64, split: bool) -> Instruction {
@@ -599,7 +723,8 @@ impl Ledger {
     }
 
     pub fn convert(&mut self, market: &Market, amount: u64, wrap: bool) -> Instruction {
-        for i in market.indices(MASK) {
+        let mask = market.checked_wrapper_mask();
+        for i in market.indices(mask) {
             if wrap {
                 self.claims[i] -= amount;
                 self.escrow[i] += amount;
@@ -613,7 +738,7 @@ impl Ledger {
         } else {
             self.wrapped -= amount;
         }
-        market.convert(MASK, amount, wrap)
+        market.convert(mask, amount, wrap)
     }
 
     pub fn redeem(&mut self, market: &Market, amount: u64) -> Instruction {
@@ -655,16 +780,17 @@ pub fn init_atoms(svm: &mut LiteSVM, user: &Keypair, market: &Market, model: &Le
 }
 
 pub fn setup_wrapper(svm: &mut LiteSVM, user: &Keypair, market: &Market, model: &mut Ledger) {
-    ok(svm, user, market.initialize_wrapper(MASK));
+    let mask = market.checked_wrapper_mask();
+    ok(svm, user, market.initialize_wrapper(mask));
     model.check(svm, market);
-    for i in market.indices(MASK) {
-        ok(svm, user, market.initialize_escrow(MASK, i));
+    for i in market.indices(mask) {
+        ok(svm, user, market.initialize_escrow(mask, i));
         model.check(svm, market);
     }
     model.active = true;
-    ok(svm, user, market.activate(MASK));
+    ok(svm, user, market.activate(mask));
     model.check(svm, market);
-    create_ata(svm, user, market.user, market.wrapper_mint(MASK));
+    create_ata(svm, user, market.user, market.wrapper_mint(mask));
     model.check(svm, market);
 }
 

@@ -40,6 +40,16 @@ const resolved: LocatedGroup = {
   ...group, state: { ...state, status: "Resolved", winner: 1, terminal_price: observation.price },
 };
 
+test("generated IDL preserves published errors and omits the retired stub", () => {
+  const namesByCode = new Map(idl.errors?.map(error => [error.code, error.name]));
+  assert.equal(namesByCode.get(6028), "SlippageExceeded");
+  assert.equal(namesByCode.get(6029), "ZeroQuote");
+  assert.equal(namesByCode.get(6030), "ZeroPayout");
+  assert.equal(namesByCode.get(6031), "AlreadyResolved");
+  assert.equal(namesByCode.get(6032), "NotWinningOutcome");
+  assert.equal(namesByCode.has(6033), false);
+});
+
 test("canonical PDAs use exact LE seeds and only legacy SPL ATAs", () => {
   const pda = (...seeds: Uint8Array[]) => PublicKey.findProgramAddressSync(seeds, SORS_PROGRAM_ID)[0];
   const groupKey = pda(Buffer.from("group"), creator.toBytes(), Buffer.from("0100000000002000", "hex"));

@@ -69,6 +69,4 @@ pub enum SorsError {
     AlreadyResolved,
     #[msg("Claim is not the winning outcome")]
     NotWinningOutcome,
-    #[msg("Instruction handler not yet available")]
-    NotImplemented,
 }
