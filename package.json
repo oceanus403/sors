@@ -2,16 +2,16 @@
   "name": "sors-workspace",
   "private": true,
   "engines": { "node": "24.23.0" },
-  "workspaces": ["packages/sdk"],
+  "workspaces": ["packages/sdk", "apps/web"],
   "overrides": {
     "@anchor-lang/core@1.2.2": { "toml": "5.0.1" },
     "@solana/web3.js@1.98.4": { "jayson": "5.0.0" },
     "@solana/buffer-layout-utils@0.2.0": { "bigint-buffer": "npm:@exodus/bigint-buffer@1.1.5-exodus.1" }
   },
   "scripts": {
-    "build": "npm run build --workspace @sors/sdk",
-    "typecheck": "npm run typecheck --workspace @sors/sdk",
-    "lint": "npm run lint --workspace @sors/sdk",
-    "test": "npm run test --workspace @sors/sdk"
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run build --workspace @sors/sdk && npm run typecheck --workspaces",
+    "lint": "npm run lint --workspaces",
+    "test": "npm run test --workspaces"
   }
 }

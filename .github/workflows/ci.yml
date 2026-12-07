@@ -91,6 +91,11 @@ jobs:
       - name: Local validator market seed E2E
         timeout-minutes: 4
         run: tests/e2e/run --seed-markets
+      - name: Install Playwright Chromium
+        run: npm exec --workspace @sors/web -- playwright install --with-deps chromium
+      - name: Browser lifecycle and accessibility
+        timeout-minutes: 9
+        run: bash tests/browser/localnet.sh
 
   node:
     runs-on: ubuntu-24.04

@@ -1,0 +1,30 @@
+body { margin: 0; }
+.frame { box-sizing: border-box; width: 100%; max-width: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
+.topbar { position: sticky; top: 0; z-index: 1; background: var(--color-background); border-bottom: 1px solid var(--gray-a5); }
+.page { padding-block: clamp(1.25rem, 4vw, 3rem); }
+.brand { text-decoration: none; color: inherit; }
+.market-layout { grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); grid-template-rows: auto 1fr; grid-template-areas: "ranges trade" "rules trade"; align-items: start; }
+.range-list { grid-area: ranges; }
+.trade-ticket { grid-area: trade; }
+.market-rules { grid-area: rules; }
+.market-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.market-grid > * { min-height: 4.25rem; }
+.market-placeholder { background: var(--gray-a2); }
+.narrow { max-width: 38rem; }
+.full { width: 100%; }
+.range-row { width: 100%; justify-content: space-between; height: auto; min-height: var(--space-7); padding-block: var(--space-2); white-space: normal; text-align: start; }
+.break-text { overflow-wrap: anywhere; }
+.facts { margin: 0; }
+.facts > div { display: contents; }
+.facts dd { margin: 0; text-align: end; }
+.market-link { color: inherit; text-decoration: none; }
+.file { max-width: 100%; margin-top: var(--space-1); }
+.market-tabs { overflow-x: auto; }
+.radix-themes .rt-DialogContent {
+  --gray-a11: var(--slate-12);
+  --gray-11: var(--slate-12);
+  max-height: calc(100dvh - var(--space-6) - max(var(--space-6), 6vh));
+}
+@media (max-width: 740px) {
+  .market-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "ranges" "trade" "rules"; }
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BN, BorshCoder } from "@anchor-lang/core";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { Connection, Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SolanaJSONRPCError, SystemProgram } from "@solana/web3.js";
 import {
   buildCreateUserAta, buildScenarioProof, buildTransaction, connectSors, decodeConfig, decodeGroup, decodeSorsAccount,
   decodeWrapper, deriveAta, deriveGroup, DEVNET_GENESIS_HASH, getSorsIdl, resolveNetwork,
@@ -279,6 +279,33 @@ test("RPC URL errors do not retain credentials, query strings, or fragments", as
   });
 });
 
+test("sendTransaction retains numeric JSON-RPC errors after redacting their messages and logs", async t => {
+  const rpcUrl = "https://example.invalid/rpc?api-key=fixture-token";
+  const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const { id, method } = JSON.parse(String(init.body));
+    if (method === "getGenesisHash") return Response.json({ jsonrpc: "2.0", id, result: DEVNET_GENESIS_HASH });
+    assert.equal(method, "sendTransaction");
+    return Response.json({
+      jsonrpc: "2.0", id, error: { code: -32002, message: rpcUrl, data: { logs: [rpcUrl] } },
+    });
+  });
+  const { connection } = await connectSors({ network: "devnet", rpcUrl });
+  await assert.rejects(connection.sendEncodedTransaction("AA=="), (error: unknown) => {
+    assert(error instanceof SolanaJSONRPCError);
+    assert.equal(error.code, -32002);
+    assert.equal(error.message, "https://example.invalid/<redacted>");
+    assert.deepEqual(error.data.logs, ["https://example.invalid/<redacted>"]);
+    return true;
+  });
+  fetch.mock.mockImplementation(async (_url: string, init: RequestInit) =>
+    Response.json({ jsonrpc: "2.0", id: JSON.parse(String(init.body)).id, error: { code: -32002, message: "Unavailable" } }, { status: 503 }));
+  await assert.rejects(connection.sendEncodedTransaction("AA=="), (error: unknown) => {
+    assert(!(error instanceof SolanaJSONRPCError));
+    assert.match(String(error), /503/);
+    return true;
+  });
+});
+
 test("RPC errors redact credentials embedded in the endpoint path", async t => {
   const rpcUrl = "https://example.invalid:8443/v1/fixture-path-key/";
   t.mock.method(globalThis, "fetch", async (url: string) => {
@@ -290,6 +317,51 @@ test("RPC errors redact credentials embedded in the endpoint path", async t => {
     assert.match(String(error), /Connection failed for https:\/\/example\.invalid:8443\/<redacted>$/);
     return true;
   });
+});
+
+test("an opt-in read transport is redacted and is not used for sends", async t => {
+  const rpcUrl = "https://example.invalid/rpc?api-key=fixture-token";
+  const write = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const { id, method } = JSON.parse(String(init?.body));
+    assert.equal(method, "sendTransaction");
+    return Response.json({ jsonrpc: "2.0", id, error: { code: -32002, message: "Simulation failed" } });
+  });
+  const { connection, readConnection } = await connectSors({ network: "devnet", rpcUrl }, {
+    async readTransport(_input, init) {
+      const { id, method } = JSON.parse(String(init?.body));
+      if (method === "getGenesisHash") return Response.json({ jsonrpc: "2.0", id, result: DEVNET_GENESIS_HASH });
+      return Response.json({ jsonrpc: "2.0", id, error: { code: -32000, message: rpcUrl } });
+    },
+  });
+  await assert.rejects(readConnection.getBalance(SORS_PROGRAM_ID), (error: unknown) => {
+    assert.match(String(error), /https:\/\/example\.invalid\/<redacted>/);
+    assert.doesNotMatch(String(error), /fixture-token|api-key/);
+    return true;
+  });
+  assert.equal(write.mock.callCount(), 0);
+  await assert.rejects(connection.sendEncodedTransaction("AA=="), (error: unknown) =>
+    error instanceof SolanaJSONRPCError && error.code === -32002);
+  assert.equal(write.mock.callCount(), 1);
+});
+
+test("an opt-in transaction transport gets one send attempt and no built-in 429 logs", async t => {
+  const log = t.mock.method(console, "error", () => {});
+  const calls: string[] = [];
+  const { connection } = await connectSors({ network: "devnet" }, {
+    readTransport: async (_input, init) => Response.json({
+      jsonrpc: "2.0", id: JSON.parse(String(init?.body)).id, result: DEVNET_GENESIS_HASH,
+    }),
+    transactionTransport: async (_input, init) => {
+      const { id, method } = JSON.parse(String(init?.body));
+      calls.push(method);
+      if (method === "sendTransaction") return new Response("rate limited", { status: 429 });
+      return Response.json({ jsonrpc: "2.0", id, result: 123 });
+    },
+  });
+  assert.equal(await connection.getBlockHeight(), 123);
+  await assert.rejects(connection.sendEncodedTransaction("AA=="), /429/);
+  assert.deepEqual(calls, ["getBlockHeight", "sendTransaction"]);
+  assert.equal(log.mock.callCount(), 0);
 });
 
 test("Localnet connection rejects an unexpected validator genesis", async t => {

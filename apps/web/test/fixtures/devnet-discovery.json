@@ -1,0 +1,14 @@
+{
+  "clock": "1796643759",
+  "groups": [
+    { "address": "6TbFjMa9g92hZY4RdF4YnAXy5BKAQaS88AjrEvXqEBvw", "label": "ETH/USD SCN", "n": 4, "status": "Open", "expiry": "1801813675", "discovery": true },
+    { "address": "8tPWmPC9R1n7KyffXeRH4gM95L1g9tTVVk9qjTn57BBr", "label": "SOL/USD SCN", "n": 6, "status": "Open", "expiry": "1803109675", "discovery": true },
+    { "address": "APdXGFEg5F8a83W8aHQS3AURLzeaqQXCTq1FHdVsDQ59", "label": "TEST", "n": 4, "status": "Resolved", "expiry": "1796625118", "discovery": false },
+    { "address": "C9Sztsv1TCpXn1okYcAfQPFSwqQvtPJApvs7ACkWJRtU", "label": "BTC/USD SCN", "n": 3, "status": "Open", "expiry": "1800517675", "discovery": true },
+    { "address": "DajQBsT5mFDZeu1arXkw4XBpyxFLp2Zi6Td8nMe9ryJT", "label": "TEST", "n": 8, "status": "Resolved", "expiry": "1796625198", "discovery": false },
+    { "address": "E9cmMbTZoxz7kLvB89bow9SiAZhofskYHUUXk3qS9Cm6", "label": "BTC/USD SCN", "n": 8, "status": "Open", "expiry": "1804405675", "discovery": true },
+    { "address": "GhqxvTGnMKCgxkYWJKuaYoJPxE3bF9ewmPXiA6gKioCH", "label": "ETH/USD SCN", "n": 2, "status": "Open", "expiry": "1806997675", "discovery": true },
+    { "address": "GnfQnMFLoVMVYdMC39GBrUbSJ4ns9jUM2fCHGRUphQP3", "label": "SOL/USD SCN", "n": 2, "status": "Open", "expiry": "1799221675", "discovery": true },
+    { "address": "GoMKFEoA3yknzhHVVUreh6GnPuXHiZgUqwzkNJq3dQc7", "label": "U09-DEMO", "n": 4, "status": "Open", "expiry": "1796630060", "discovery": false }
+  ]
+}

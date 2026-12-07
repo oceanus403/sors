@@ -1,4 +1,4 @@
-import { Connection, PublicKey, Transaction } from "@solana/web3.js";
+import { Connection, PublicKey, SolanaJSONRPCError, Transaction } from "@solana/web3.js";
 import type { Commitment, TransactionInstruction } from "@solana/web3.js";
 import { SORS_PROGRAM_ID } from "./bindings.ts";
 
@@ -51,9 +51,11 @@ function redactRpcUrls(message: string): string {
   });
 }
 
-async function fetchRpc(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+class SendRpcError extends SolanaJSONRPCError {}
+
+async function fetchRpc(input: RequestInfo | URL, init?: RequestInit, transport: typeof fetch = globalThis.fetch): Promise<Response> {
   try {
-    const response = await globalThis.fetch(input, init);
+    const response = await transport(input, init);
     const text = await response.text();
     const statusText = redactRpcUrls(response.statusText);
     if (!response.ok) {
@@ -76,8 +78,20 @@ async function fetchRpc(input: RequestInfo | URL, init?: RequestInit): Promise<R
           typeof value === "string" ? redactRpcUrls(value) : value));
       }
     }
+    if (hasErrors && !Array.isArray(payload) && typeof init?.body === "string") {
+      const request = JSON.parse(init.body);
+      const reply = payload as { jsonrpc?: unknown; id?: unknown; error?: { code?: unknown; message?: unknown; data?: unknown } };
+      const rpcError = reply.error;
+      if (request.method === "sendTransaction" && reply.jsonrpc === "2.0" && reply.id === request.id &&
+        !("result" in reply) && typeof rpcError?.code === "number" && Number.isInteger(rpcError.code) &&
+        typeof rpcError.message === "string") {
+        // web3.js 1.x discards the numeric code when it constructs SendTransactionError.
+        throw new SendRpcError({ code: rpcError.code, message: rpcError.message, data: rpcError.data });
+      }
+    }
     return new Response(hasErrors ? JSON.stringify(payload) : text, { status: response.status, statusText });
   } catch (error) {
+    if (error instanceof SendRpcError) throw error;
     throw new Error(error instanceof Error ? redactRpcUrls(error.message) : "Sors RPC request failed");
   }
 }
@@ -120,12 +134,24 @@ export async function verifyNetwork(config: NetworkIdentity, rpc: Pick<Connectio
   }
 }
 
-export async function connectSors(config: NetworkConfig) {
+export async function connectSors(config: NetworkConfig, { readTransport, transactionTransport }: {
+  readTransport?: typeof fetch;
+  transactionTransport?: typeof fetch;
+} = {}) {
   const network = resolveNetwork(config);
-  const connection = new Connection(network.rpcUrl, { commitment: network.commitment, fetch: fetchRpc });
-  await verifyNetwork(network, connection);
+  const connection = new Connection(network.rpcUrl, {
+    commitment: network.commitment,
+    disableRetryOnRateLimit: Boolean(transactionTransport),
+    fetch: (input, init) => fetchRpc(input, init, transactionTransport),
+  });
+  const readConnection = readTransport ? new Connection(network.rpcUrl, {
+    commitment: network.commitment, disableRetryOnRateLimit: true,
+    fetch: (input, init) => fetchRpc(input, init, readTransport),
+  }) : connection;
+  await verifyNetwork(network, readConnection);
   return {
     connection,
+    readConnection,
     programId: network.programId,
     async prepareTransaction(feePayer: PublicKey, instructions: readonly TransactionInstruction[]) {
       await verifyNetwork(network, connection);
