@@ -1,8 +1,10 @@
 # Security model
 
+Sors checks that shared collateral covers the claims that can pay, and that payoff-preserving conversions cannot create or release assets without their required backing. The following invariants apply to every group independently.
+
 ## Trust boundary
 
-The program, Solana runtime and legacy SPL Token program enforce the financial state transitions. The SDK, UI, RPC response, scenario publisher, transaction relayer and any off-chain calculations are untrusted for authorization. The program upgrade authority is a trust assumption for a Devnet deployment: document its public authority and custody model; do not claim immutability or an independent audit. Test collateral has no monetary value and the faucet is deliberately unrestricted in aggregate. No real-world oracle or production custody is asserted.
+The program, Solana runtime and legacy SPL Token program enforce the financial state transitions. The SDK, UI, RPC response, scenario publisher, transaction relayer and any off-chain calculations are untrusted for authorization. The upgrade authority is a trust assumption: the Devnet deployment tooling assigns it to the deployment fee payer. The current authority, `9Wr9K8wkExyPf4C545cZywceK4NaapWqwcsaqBwgHjVW`, is a test-only key held by the deployment operator. The deployment is upgradeable and does not claim an independent audit. Test collateral has no monetary value and the faucet is deliberately unrestricted in aggregate. No real-world oracle or production custody is asserted.
 
 The immutable scenario commitment establishes which terminal observation is admissible, not whether it represents reality. The publisher's pre-market fixture selection and availability are explicit limitations; publicly available fixture data enables a reproducible demo, not a meaningful prediction contest. Withheld proof locks claims and LP capital; there is no discretionary resolution backdoor.
 
@@ -43,6 +45,16 @@ The immutable scenario commitment establishes which terminal observation is admi
 | Stale quote, price manipulation, front-running | Exact max payment/min receipt, confirmed state refresh; do not claim MEV resistance or truthful probability |
 | Shared-account contention and oversized transactions | Per-group accounts, bounded masks/depth, measured transaction sizes/CU; atomic failure rather than partial execution |
 | Malicious dependency or credential leak | Review dependencies, pin lockfiles, scan secrets, no private keys in repo or web artifacts |
+
+## Token and authority controls
+
+Accept only canonical mints and accounts under the legacy SPL Token program. Claims, shares and collateral have no freeze authority, transfer hooks or transfer fees; Token-2022 and untrusted token substitutes are unsupported. The [account model](ARCHITECTURE.md#2-accounts-and-authority-model) specifies the PDAs, canonical ATAs and exclusive signing authorities.
+
+## Network and deployment controls
+
+- Devnet deployment must be opt-in. Verify the RPC genesis hash against the official Devnet genesis hash before any signing or deployment. Localnet must use loopback or an explicitly authorized isolated validator with the expected genesis identity. A URL substring does not establish cluster identity; fail closed on mismatch.
+- Clients use verified environment configuration and reject unexpected cluster identity before building transactions. No mainnet deployment files, production network selector, production integration or network fallback are supported.
+- Verify the program ID, mint and config after deployment. Write only public deployment metadata to a documented local output location; keep private keys outside the checkout and omit keys and RPC credentials from metadata.
 
 ## Review requirements
 

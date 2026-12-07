@@ -2,9 +2,9 @@
 
 ## 1. Purpose and scope
 
-Sors is a self-contained test-network protocol for capital-efficient combinatorial prediction markets. A market group is a finite partition of a single terminal integer price at a fixed expiry. Traders acquire or sell claims on individual outcomes or unions of outcomes. Liquidity providers fund a common quadratic market maker and receive transferable shares of the residual collateral. The same program enforces all pricing, issuance, collateral and redemption rules.
+Sors is a Solana protocol for capital-efficient combinatorial prediction markets. A market group is a finite partition of a single terminal integer price at a fixed expiry. Traders buy or sell claims on individual outcomes or unions of outcomes. Liquidity providers fund a common quadratic market maker and receive transferable shares of the residual collateral. The same program enforces pricing, issuance, collateral and redemption.
 
-The user-facing value is coherent prices across related contracts, conversion of equivalent claims before settlement, reduced collateral duplication relative to independent fully collateralized books, and transparent maximum settlement liability. This is a protocol and functioning demonstration, not a claim of production viability or positive LP returns.
+Separate binary books can fragment liquidity, lock backing per market, and quote inconsistent prices for related claims. A Sors group derives every marginal quote from one exact price vector and prices finite trades with one deterministic cost function. The group shares liquidity and collateral across its outcomes, provides atomic payoff-preserving conversions, and enforces a verifiable bound on settlement liability. See the [protocol](PROTOCOL.md) for the accounting and solvency proof.
 
 ### Functional requirements
 
@@ -30,20 +30,26 @@ The user-facing value is coherent prices across related contracts, conversion of
 
 **Integrator:** obtains group state and independently reproduces quotes using integer SDK functions; builds transactions without privileged backend services.
 
-## 3. Market and network constraints
+## 3. Supported markets, environment and non-goals
 
-- Solana Devnet for public deployment; local validator and in-process SVM for tests. No production configuration, wallet flow, RPC dependency, deployed protocol dependency or release target. All demo balances have no monetary value.
-- One test collateral mint per protocol deployment, six decimals, legacy SPL Token program (not Token-2022); same decimals for all claims/shares. No transfer hooks, transfer fees or freeze authority. No untrusted token substitutes.
+- Solana Devnet is the public deployment environment; local validator and in-process SVM support development and testing. Mainnet deployment, production configuration, flows for production wallets, production RPC or deployed protocol dependencies, and a production release are outside scope. All demo balances have no monetary value. See the [security model](SECURITY.md) for network and token restrictions.
+- Each deployment uses one six-decimal test collateral mint. Claims and LP shares use the same decimal precision.
 - Atomic outcomes: `n = strikes.length + 1`, 2–8 inclusive. A single group has a single terminal price source commitment. At threshold equality, the price belongs to the lower interval (see protocol).
 - Fixed liquidity parameter `b`, fixed fee 0–100 bps (default demo 20), immutable after group creation. No dynamic liquidity coefficient or cross-group pooled liabilities. Each group is economically isolated.
-- Group parameters, strike order, outcome indices, settlement commitment and hash format are immutable. No free-text interpretation, LLM, ML, probabilistic oracle or discretionary resolution. No arbitrary cross-event semantic relationships.
+- Group parameters, strike order, outcome indices, settlement commitment and hash format are immutable. Resolution is deterministic; free-text interpretation, LLMs, ML, probabilistic oracles, discretionary resolution and arbitrary cross-event semantic relationships are outside scope.
 - Settlement uses an openly reproducible committed fixture; it is not evidence of actual asset prices. Asset labels are illustrative, not a live oracle feed.
-- No external perpetuals, leverage, lending, liquidation, real-world insurance, bridging, high-frequency keeper, generalized MILP, or promises of LP profit. No live NAV redemption or on-chain Monte Carlo.
+- External perpetuals, leverage, lending, liquidation, real-world insurance, bridging, high-frequency keepers, generalized MILP, live NAV redemption and on-chain Monte Carlo are outside scope. The protocol does not imply positive LP returns or production viability.
 
-## 4. Demo acceptance
+## 4. Application requirements
+
+The responsive browser application must support a compatible Solana wallet adapter and explicit Devnet or local RPC. It must provide group listing and creation, a group overview with the partition, exact derived prices, vault balance and liabilities, and a buy/sell panel with quantity, exact quotes, fees and slippage. It must also support inventory and split/merge/wrap/unwrap, LP deposits and withdrawals with residual estimates, committed-scenario resolution and redemption.
+
+Confirm transactions and refresh from authoritative accounts. Show pending transactions and errors explicitly; an optimistic UI update is not a confirmed fill. Display the network banner and test-collateral label, disclose the fixture-based resolution mechanism and show when LP capital is locked. There is no production network switch.
+
+## 5. Demo acceptance
 
 Create a group with four price ranges, fund a vault, demonstrate consistent threshold quotes from the atomic price vector, execute buys and sells, show an atomic reversible union conversion, show the collateral liability before/after trades, resolve a committed terminal price, redeem a winner and withdraw LP residual. Show that an invalid proof, out-of-slippage trade and insufficient collateral withdrawal fail. Display network and test-scenario status on every transaction screen. Use real local/Devnet transactions; static mockups are not acceptance.
 
-## 5. Research evaluation
+## 6. Research evaluation
 
-Compare a shared group against explicitly specified independent binary markets and an LMSR research baseline with matched liquidity/depth or matched worst-case budget. Measure capital, price coherence, finite trade cost, LP terminal wealth, execution resource usage and failure modes. Do not imply a universal advantage against existing protocols or infer real trading demand from simulated results. Use the reproducible methodology in `TESTING.md`.
+Compare a shared group against explicitly specified independent binary markets and an LMSR research baseline with matched liquidity/depth or matched worst-case budget. Measure capital, price coherence, finite trade cost, LP terminal wealth, execution resource usage and failure modes. Do not imply a universal advantage against existing protocols or infer real trading demand from simulated results. Use the reproducible methodology in [Testing](TESTING.md).

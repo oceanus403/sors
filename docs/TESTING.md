@@ -1,6 +1,8 @@
-# Verification and benchmark plan
+# Verification and benchmarks
 
-All results must come from executable tests or actual transactions. Arithmetic examples in PROTOCOL.md are fixtures, not empirical measurements. Keep reproducible commands, seeds or deterministic input traces, toolchain versions and commit SHA. Do not publish invented numbers. Local automated tests require no external RPC. Devnet smoke testing is a separate explicit action.
+Verification covers exact pricing, shared collateral solvency, conversion and settlement, as well as the cost of executing those operations. Use the [README build and test commands](../README.md#build-and-integrate) for the workspace suites. Local automated tests require no external RPC; a Devnet smoke test is a separate action. The sections below specify coverage and release requirements, not a record of completed checks.
+
+Report results from executable tests or actual transactions with commands, seeds or deterministic input traces, toolchain versions and commit SHA. The [protocol examples](PROTOCOL.md#7-normative-example) are arithmetic fixtures, not empirical measurements.
 
 ## 1. Pure math
 
@@ -33,11 +35,15 @@ Generate reviewed JSON fixtures with decimal strings for integers (no loss throu
 
 ## 4. Research baselines
 
+The [research runner and results](../benchmarks/research/README.md) provide reproducible synthetic comparisons with independent books and LMSR references. Use the following methodology to interpret and extend those comparisons.
+
 Implement deterministic benchmark runners outside the financial path. Baseline A: independent fully collateralized binary books, with explicit assumption that each separately issued YES/NO pair is backed at par, no cross-book netting. Baseline B: independent binary LMSR and shared n-outcome LMSR, using reference high precision arithmetic or explicitly bounded numerical error; never use floating-point results for protocol authorization. Match worst-case loss budget (`b_LMSR * ln(n)` for shared n-outcome, sum of per-book budgets for independent books) or match initial quoted depth in a separately labeled experiment. Do not simultaneously claim both were matched unless verified. Quadratic baseline uses exact protocol arithmetic; fee and rounding differences must be reported separately.
 
 Use fixed price-range fixtures with 2, 4, 8 atoms, identical terminal scenarios and trade streams. Include balanced, one-sided, threshold-overlap, inventory netting, jump and boundary sequences. Where different AMMs reject a trade, report acceptance rates and compare matched accepted subsequences separately; do not silently discard losses. Enumerate terminal payouts across all atoms. Report independently collateral required, theoretical max liability, capital actually locked (including reserve), liquidity at specified price impact, absolute coherence violation (negative or non-unit-sum atoms, nonmonotone thresholds, inconsistent unions), LP terminal wealth/net loss, fee income, accepted/rejected trades, and conversion capital unlocked. Distinguish gross notional, locked capital and payout. No claims of realized profit or real customer demand from synthetic data. An example with mutually exclusive 1,000-unit YES liabilities in three independent fully backed books needs 3,000 units of isolated gross backing versus 1,000 maximum shared terminal liability; this does not include AMM seed capital or imply that mature competitors require 3,000.
 
 ## 5. Runtime benchmark
+
+Runtime measurements are separate from the synthetic research results: they characterize transactions executing the SBF program. See the [benchmark guide](../benchmarks/runtime/README.md) for reproduction steps and the [localnet report](../benchmarks/runtime/localnet.json) for recorded measurements.
 
 Build and execute the actual release program. Measure n=2,4,8, singleton, widest proper mask, full-set operations and Merkle depth 0/16. Pre-create ATAs for core transaction measurements; report setup transactions and rent separately. Use `simulateTransaction` unitsConsumed and actual confirmed transaction metadata when available; record success, requested CU, used CU, serialized byte size, writable accounts, signatures, lamports (base/priority separately where possible), RPC/cluster and toolchain version. Record actual fee instead of a USD conversion. Record sample counts, median/p95/max where meaningful; distinguish local results from Devnet results. Include failed transactions and conditions.
 

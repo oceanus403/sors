@@ -1,5 +1,7 @@
 # Protocol and mathematics (normative)
 
+A market group prices related claims with one quadratic cost function over a partition of the terminal price. The accounting below ties their payoffs and conversions to a shared collateral vault and gives a bound on the required AMM reserve.
+
 ## 1. Units and outcome space
 
 Every token amount, price tick and cash amount is an integer; token decimals are six. One token of a winning claim pays one collateral token. A quantity of `a` base units of a winning claim pays `a` collateral base units. No floating point in on-chain execution or SDK quote authorization. Use checked `i128` for signed intermediate arithmetic, checked `u128` for unsigned products (including LP payout), and checked `u64` token quantities. The bounds below are part of the supported protocol, not merely UI constraints.
