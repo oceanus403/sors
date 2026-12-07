@@ -13,7 +13,10 @@ tests/e2e/run
 demo, and removes the temporary ledger. Use `tests/e2e/run --repeat` to
 exercise the existing-config path on the same validator. To keep a validator running, use
 `scripts/localnet/start target/demo-ledger` in one terminal, then
-`scripts/localnet/demo` in another. The ledger must not already exist. Local
+`scripts/localnet/demo --expected-genesis-hash HASH` in another. Obtain `HASH` from
+the trusted local ledger with
+`agave-ledger-tool --ledger target/demo-ledger genesis-hash --ignore-ulimit-nofile-error`.
+The ledger must not already exist before starting the validator. Local
 scripts use loopback RPC; `SORS_LOCALNET_RPC_PORT` and
 `SORS_LOCALNET_FAUCET_PORT` can override 8899 and 9900. Without `--keypair` the
 local demo generates an in-memory signer and airdrops it local SOL.

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BN, BorshCoder } from "@anchor-lang/core";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import {
-  buildCreateUserAta, buildScenarioProof, buildTransaction, decodeConfig, decodeGroup, decodeSorsAccount,
+  buildCreateUserAta, buildScenarioProof, buildTransaction, connectSors, decodeConfig, decodeGroup, decodeSorsAccount,
   decodeWrapper, deriveAta, deriveGroup, DEVNET_GENESIS_HASH, getSorsIdl, resolveNetwork,
   SorsAddresses, SorsInstructions, SORS_PROGRAM_ID, tradeSlippageLimit, verifyNetwork,
 } from "../src/index.ts";
@@ -211,15 +211,44 @@ test("offline transaction keeps widest wrapper operation atomic within legacy pa
 test("network configuration fails closed on unsupported URLs or genesis hashes", async () => {
   const rpc = (value: string) => ({ getGenesisHash: async () => value });
   const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
-  assert.equal(resolveNetwork({ network: "localnet" }).rpcUrl, "http://127.0.0.1:8899/");
-  assert.equal(resolveNetwork({ network: "devnet" }).rpcUrl, "https://api.devnet.solana.com/");
+  const localnet = { network: "localnet", expectedGenesisHash: creator.toBase58() } as const;
+  const devnet = { network: "devnet" } as const;
+  assert.equal(resolveNetwork(localnet).rpcUrl, "http://127.0.0.1:8899/");
+  assert.equal(resolveNetwork(devnet).rpcUrl, "https://api.devnet.solana.com/");
   assert.throws(() => resolveNetwork({ network: "mainnet-beta" } as unknown as NetworkConfig), /Unsupported/);
-  assert.throws(() => resolveNetwork({ network: "localnet", rpcUrl: "https://api.devnet.solana.com" }), /loopback/);
-  assert.throws(() => resolveNetwork({ network: "devnet", rpcUrl: "http://127.0.0.1:8899" }), /HTTPS/);
-  await verifyNetwork("devnet", rpc(DEVNET_GENESIS_HASH));
-  await verifyNetwork("localnet", rpc("local-validator-genesis"));
-  await assert.rejects(verifyNetwork("devnet", rpc(mainnetGenesis)), /genesis hash/);
-  await assert.rejects(verifyNetwork("devnet", rpc("local-validator-genesis")), /genesis hash/);
-  await assert.rejects(verifyNetwork("localnet", rpc(DEVNET_GENESIS_HASH)), /genesis hash/);
-  await assert.rejects(verifyNetwork("localnet", rpc(mainnetGenesis)), /genesis hash/);
+  assert.throws(() => resolveNetwork({ ...localnet, rpcUrl: "https://api.devnet.solana.com" }), /loopback/);
+  assert.throws(() => resolveNetwork({ ...devnet, rpcUrl: "http://127.0.0.1:8899" }), /HTTPS/);
+  assert.throws(() => resolveNetwork({ network: "localnet" } as NetworkConfig), /genesis hash/);
+  assert.throws(() => resolveNetwork({ ...localnet, expectedGenesisHash: " " }), /genesis hash/);
+  await verifyNetwork(devnet, rpc(DEVNET_GENESIS_HASH));
+  await verifyNetwork(localnet, rpc(localnet.expectedGenesisHash));
+  await assert.rejects(verifyNetwork(devnet, rpc(mainnetGenesis)), /genesis hash/);
+  await assert.rejects(verifyNetwork(devnet, rpc(localnet.expectedGenesisHash)), /genesis hash/);
+  await assert.rejects(verifyNetwork(localnet, rpc(DEVNET_GENESIS_HASH)), /genesis hash/);
+  await assert.rejects(verifyNetwork(localnet, rpc(mainnetGenesis)), /genesis hash/);
+  await assert.rejects(verifyNetwork({ ...localnet, expectedGenesisHash: mainnetGenesis }, rpc(mainnetGenesis)), /genesis hash/);
+});
+
+test("Localnet connection rejects an unexpected validator genesis", async t => {
+  const config = { network: "localnet", expectedGenesisHash: creator.toBase58() } as const;
+  t.mock.method(Connection.prototype, "getGenesisHash", async () => user.toBase58());
+  await assert.rejects(connectSors(config), /genesis hash/);
+});
+
+test("Localnet genesis mismatch stops preparation before fetching a blockhash", async t => {
+  const config = { network: "localnet", expectedGenesisHash: creator.toBase58() } as const;
+  let genesis = config.expectedGenesisHash;
+  t.mock.method(Connection.prototype, "getGenesisHash", async () => genesis);
+  const latest = t.mock.method(Connection.prototype, "getLatestBlockhash", async () => ({
+    blockhash: PublicKey.default.toBase58(), lastValidBlockHeight: 50,
+  }));
+  const connected = await connectSors(config);
+  const instruction = SystemProgram.transfer({ fromPubkey: creator, toPubkey: user, lamports: 1 });
+  const prepared = await connected.prepareTransaction(creator, [instruction]);
+  assert.equal(prepared.recentBlockhash, PublicKey.default.toBase58());
+  assert.equal(latest.mock.callCount(), 1);
+
+  genesis = user.toBase58();
+  await assert.rejects(connected.prepareTransaction(creator, [instruction]), /genesis hash/);
+  assert.equal(latest.mock.callCount(), 1);
 });

@@ -4,9 +4,12 @@ Strict TypeScript ESM client for the Sors local validator and Solana Devnet depl
 From the repository root with Node 24.23.0, run `npm ci`, then `npm run build`. The build generates
 bindings from the committed Anchor IDL; do not edit the generated source.
 
-Use `connectSors({ network: "localnet" })` or `connectSors({ network: "devnet", programId })`.
-Devnet requires the configured RPC to report the Devnet genesis hash, including when preparing
-a transaction. `new SorsInstructions(programId)` creates unsigned instructions without RPC,
+Use `connectSors({ network: "localnet", expectedGenesisHash })` or
+`connectSors({ network: "devnet", programId })`. Obtain the expected Localnet genesis hash
+from trusted validator setup, not the RPC endpoint being checked. Both networks check the
+RPC genesis at connection and when preparing a transaction; Devnet uses its fixed public hash.
+The standalone `verifyNetwork(config, rpc)` takes the same network identity fields.
+`new SorsInstructions(programId)` creates unsigned instructions without RPC,
 wallet, or clock dependencies. Use `prepareTransaction` with a wallet fee payer and sign with
 the required signers. `buildTransaction` is the offline equivalent when a lifetime is already known.
 

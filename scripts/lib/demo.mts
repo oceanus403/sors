@@ -14,6 +14,7 @@ assert.ok(network === "localnet" || network === "devnet", "Expected localnet or 
 const { values } = parseArgs({ args: process.argv.slice(3), options: {
   "rpc-url": { type: "string", default: network === "devnet" ? process.env.SORS_DEVNET_RPC_URL :
     `http://127.0.0.1:${process.env.SORS_LOCALNET_RPC_PORT ?? "8899"}` },
+  "expected-genesis-hash": { type: "string" },
   keypair: { type: "string", default: network === "devnet" ? process.env.SORS_KEYPAIR : undefined },
   "program-id": { type: "string", default: network === "devnet" ? process.env.SORS_PROGRAM_ID : undefined },
   "expiry-seconds": { type: "string", default: network === "devnet" ? "180" : "60" },
@@ -35,7 +36,11 @@ const declared = execFileSync(fileURLToPath(new URL("scripts/lib/program-id", re
 assert.equal(SORS_PROGRAM_ID.toBase58(), declared, "SDK program ID differs from declare_id!");
 const programId = values["program-id"] ? new PublicKey(values["program-id"]) : SORS_PROGRAM_ID;
 assert.equal(programId.toBase58(), declared, "Selected program ID differs from declare_id!");
-const { connection } = await connectSors({ network, programId, rpcUrl: values["rpc-url"] });
+const rpcConfig = { programId, rpcUrl: values["rpc-url"] };
+const expectedGenesisHash = values["expected-genesis-hash"];
+assert.ok(network !== "localnet" || expectedGenesisHash, "Localnet requires --expected-genesis-hash from the validator setup");
+const { connection } = await connectSors(network === "localnet" ?
+  { ...rpcConfig, network, expectedGenesisHash: expectedGenesisHash! } : { ...rpcConfig, network });
 const program = await connection.getAccountInfo(programId);
 assert.ok(program?.executable, `Sors ${programId} is not deployed on ${network}`);
 if (network === "devnet") {

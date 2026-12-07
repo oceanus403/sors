@@ -9,11 +9,24 @@ const PUBLIC_GENESIS_HASHES = new Set([
   "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
 ]);
 
-export interface NetworkConfig {
-  readonly network: "localnet" | "devnet";
+type NetworkIdentity =
+  | { readonly network: "localnet"; readonly expectedGenesisHash: string }
+  | { readonly network: "devnet" };
+
+export type NetworkConfig = NetworkIdentity & {
   readonly rpcUrl?: string;
   readonly programId?: PublicKey;
   readonly commitment?: Commitment;
+};
+
+function expectedGenesis(config: NetworkIdentity): string {
+  if (config.network === "devnet") return DEVNET_GENESIS_HASH;
+  if (config.network !== "localnet") throw new Error("Unsupported Sors network");
+  const hash = config.expectedGenesisHash;
+  if (typeof hash !== "string" || !hash.trim() || PUBLIC_GENESIS_HASHES.has(hash)) {
+    throw new Error("Localnet requires an expected local genesis hash");
+  }
+  return hash;
 }
 
 export function resolveNetwork(config: NetworkConfig) {
@@ -32,19 +45,18 @@ export function resolveNetwork(config: NetworkConfig) {
       break;
     default: throw new Error("Unsupported Sors network");
   }
+  expectedGenesis(config);
   return {
-    network: config.network,
+    ...config,
     rpcUrl: url.href,
     programId: config.programId ?? SORS_PROGRAM_ID,
     commitment: config.commitment ?? "confirmed",
   } as const;
 }
 
-export async function verifyNetwork(network: NetworkConfig["network"], rpc: Pick<Connection, "getGenesisHash">): Promise<void> {
-  if (network !== "localnet" && network !== "devnet") throw new Error("Unsupported Sors network");
-  const genesis = await rpc.getGenesisHash();
-  if (network === "devnet" ? genesis !== DEVNET_GENESIS_HASH :
-      PUBLIC_GENESIS_HASHES.has(genesis)) {
+export async function verifyNetwork(config: NetworkIdentity, rpc: Pick<Connection, "getGenesisHash">): Promise<void> {
+  const expected = expectedGenesis(config);
+  if (await rpc.getGenesisHash() !== expected) {
     throw new Error("RPC genesis hash does not match the configured Sors network");
   }
 }
@@ -52,12 +64,12 @@ export async function verifyNetwork(network: NetworkConfig["network"], rpc: Pick
 export async function connectSors(config: NetworkConfig) {
   const network = resolveNetwork(config);
   const connection = new Connection(network.rpcUrl, network.commitment);
-  await verifyNetwork(network.network, connection);
+  await verifyNetwork(network, connection);
   return {
     connection,
     programId: network.programId,
     async prepareTransaction(feePayer: PublicKey, instructions: readonly TransactionInstruction[]) {
-      await verifyNetwork(network.network, connection);
+      await verifyNetwork(network, connection);
       const latest = await connection.getLatestBlockhash(network.commitment);
       return buildTransaction(feePayer, latest, instructions);
     },

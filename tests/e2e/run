@@ -46,9 +46,16 @@ for ((attempt = 0; attempt < 60; attempt++)); do
     exit 1
   fi
   if solana --url "$rpc" --commitment confirmed slot >/dev/null 2>&1; then
-    scripts/localnet/demo --rpc-url "$rpc" "$@"
+    genesis=$(node --input-type=module -e '
+      import { createHash } from "node:crypto";
+      import { readFileSync } from "node:fs";
+      import { PublicKey } from "@solana/web3.js";
+      const bytes = readFileSync(process.argv[1]);
+      console.log(new PublicKey(createHash("sha256").update(bytes).digest()).toBase58());
+    ' "$work/ledger/genesis.bin")
+    scripts/localnet/demo "$@" --rpc-url "$rpc" --expected-genesis-hash "$genesis"
     if [[ $repeat == true ]]; then
-      scripts/localnet/demo --rpc-url "$rpc" "$@" | tee "$work/repeat.log"
+      scripts/localnet/demo "$@" --rpc-url "$rpc" --expected-genesis-hash "$genesis" | tee "$work/repeat.log"
       grep -q '^Verified existing config .*; skipping initialize_config$' "$work/repeat.log"
     fi
     exit

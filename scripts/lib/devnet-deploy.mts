@@ -29,7 +29,7 @@ if (!values["check-genesis"]) {
   const authority = new PublicKey(execFileSync("solana-keygen", ["pubkey", keypair], { encoding: "utf8" }).trim());
   execFileSync("scripts/build", ["--program-keypair", programKeypair], { cwd, stdio: "inherit" });
   const artifact = readFileSync(resolve(cwd, "target/deploy/sors.so"));
-  await verifyNetwork("devnet", connection);
+  await verifyNetwork(config, connection);
   const buffer = Keypair.generate();
   execFileSync("solana", ["--url", resolveNetwork(config).rpcUrl, "--commitment", "confirmed", "--keypair", keypair, "program", "deploy",
     "--program-id", programKeypair, "--upgrade-authority", keypair, "--buffer", "-", "target/deploy/sors.so"],
