@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+repeat=false
+if [[ ${1:-} == --repeat ]]; then
+  repeat=true
+  shift
+fi
+if [[ ! -d target || ! -d packages/sdk/dist ]]; then
+  echo "First run scripts/build --localnet, npm ci, and npm run build" >&2
+  exit 2
+fi
+node --test tests/e2e/deployment.test.mts
+port=${SORS_LOCALNET_RPC_PORT:-8899}
+rpc="http://127.0.0.1:$port"
+probe() {
+  curl --silent --fail --max-time 2 --header 'Content-Type: application/json' \
+    --data '{"jsonrpc":"2.0","id":1,"method":"getGenesisHash"}' "$rpc"
+}
+if probe >/dev/null; then
+  echo "Refusing to use an already-running RPC at $rpc" >&2
+  exit 1
+fi
+work=$(mktemp -d "target/sors-e2e.XXXXXX")
+cleanup() {
+  local status=$?
+  if [[ -n ${validator:-} ]]; then
+    kill "$validator" 2>/dev/null || true
+    wait "$validator" 2>/dev/null || true
+  fi
+  if (( status != 0 )); then
+    for log in "$work/validator.log" "$work/ledger/validator.log"; do
+      [[ ! -f $log ]] || tail -n 30 "$log" >&2
+    done
+  fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+scripts/localnet/start "$work/ledger" >"$work/validator.log" 2>&1 &
+validator=$!
+for ((attempt = 0; attempt < 60; attempt++)); do
+  if ! kill -0 "$validator" 2>/dev/null; then
+    echo "Validator exited during startup" >&2
+    exit 1
+  fi
+  if solana --url "$rpc" --commitment confirmed slot >/dev/null 2>&1; then
+    scripts/localnet/demo --rpc-url "$rpc" "$@"
+    if [[ $repeat == true ]]; then
+      scripts/localnet/demo --rpc-url "$rpc" "$@" | tee "$work/repeat.log"
+      grep -q '^Verified existing config .*; skipping initialize_config$' "$work/repeat.log"
+    fi
+    exit
+  fi
+  sleep 1
+done
+echo "Validator did not become ready" >&2
+exit 1

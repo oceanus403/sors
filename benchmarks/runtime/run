@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+output=${1:-$root/benchmarks/runtime/localnet.json}
+if [[ $output != /* ]]; then
+  output="$PWD/$output"
+fi
+exec "$root/tests/e2e/run" --runtime-json "$output"

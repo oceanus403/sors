@@ -79,6 +79,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:integration --workspace @sors/sdk
+      - name: Local validator E2E
+        timeout-minutes: 6
+        run: |
+          npm run build
+          tests/e2e/run
 
   node:
     runs-on: ubuntu-24.04

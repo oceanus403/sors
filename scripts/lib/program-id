@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+id=$(sed -nE 's/^[[:space:]]*declare_id!\("([1-9A-HJ-NP-Za-km-z]+)"\);[[:space:]]*$/\1/p' "$root/programs/sors/src/lib.rs")
+if [[ ! $id =~ ^[1-9A-HJ-NP-Za-km-z]{32,44}$ ]]; then
+  echo "Expected one Sors declare_id! in programs/sors/src/lib.rs" >&2
+  exit 1
+fi
+if (( $# )); then
+  actual=$(solana-keygen pubkey "$1")
+  if [[ $actual != "$id" ]]; then
+    echo "Sors declare_id! is $id, but the program keypair resolves to $actual" >&2
+    exit 1
+  fi
+fi
+printf '%s\n' "$id"

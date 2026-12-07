@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+if [[ $# != 1 ]]; then
+  echo "Usage: scripts/localnet/start NEW_LEDGER_DIR" >&2
+  exit 2
+fi
+if [[ -e $1 || ! -s "$root/target/deploy/sors.so" ]]; then
+  echo "A new ledger directory and an existing scripts/build artifact are required" >&2
+  exit 1
+fi
+id=$("$root/scripts/lib/program-id")
+node --input-type=module -e '
+  import assert from "node:assert/strict";
+  import { readFileSync } from "node:fs";
+  assert.equal(JSON.parse(readFileSync(process.argv[1], "utf8")).address, process.argv[2]);
+' "$root/target/idl/sors.json" "$id"
+echo "Deploying $id at local validator genesis (no upgrade authority)"
+exec solana-test-validator --bind-address 127.0.0.1 --ledger "$1" \
+  --rpc-port "${SORS_LOCALNET_RPC_PORT:-8899}" --faucet-port "${SORS_LOCALNET_FAUCET_PORT:-9900}" \
+  --bpf-program "$id" "$root/target/deploy/sors.so"
