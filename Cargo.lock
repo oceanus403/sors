@@ -4011,6 +4011,7 @@ dependencies = [
  "anchor-lang",
  "anchor-spl",
  "litesvm",
+ "solana-keypair",
  "solana-message",
  "solana-signer",
  "solana-transaction",

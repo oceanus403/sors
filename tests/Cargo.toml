@@ -15,6 +15,7 @@ sors-math = { workspace = true }
 anchor-lang = { workspace = true }
 anchor-spl = { workspace = true }
 litesvm = "=0.15.0"
+solana-keypair = "=3.1.2"
 solana-message = "4"
 solana-transaction = "4"
 solana-signer = "3"
