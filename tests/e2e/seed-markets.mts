@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { Connection, Keypair, PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction } from "@solana/web3.js";
+import { Connection, PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction } from "@solana/web3.js";
 import { decodeSorsAccount, deriveAta, SorsAddresses, SORS_PROGRAM_ID } from "@sors/sdk";
-import { readKeypairFile } from "../../scripts/lib/keypair-file.mts";
+import { readKeypair } from "../../scripts/lib/keypair.mts";
 
 const [rpc, genesis, keypair] = process.argv.slice(2);
 const command = "scripts/devnet/seed-markets";
 const args = ["--localnet", "--expected-genesis-hash", genesis, "--rpc-url", rpc, "--keypair", keypair];
-const signer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readKeypairFile(keypair))));
+const signer = readKeypair(keypair);
 const payer = signer.publicKey;
 const connection = new Connection(rpc, "confirmed");
 const wrongGenesis = spawnSync(command, args.map(arg => arg === genesis ? PublicKey.default.toBase58() : arg), { encoding: "utf8" });

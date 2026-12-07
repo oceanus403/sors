@@ -17,7 +17,9 @@ exercise the existing-config path on the same validator. To keep a validator run
 the trusted local ledger with
 `agave-ledger-tool --ledger target/demo-ledger genesis-hash --ignore-ulimit-nofile-error`.
 The ledger must not already exist before starting the validator. Local
-scripts use loopback RPC; `SORS_LOCALNET_RPC_PORT` and
+scripts connect over loopback, but Agave's test validator also listens on other
+interfaces for RPC, its WebSocket (RPC port + 1) and the faucet, so run it only
+where a firewall blocks inbound traffic to those ports; `SORS_LOCALNET_RPC_PORT` and
 `SORS_LOCALNET_FAUCET_PORT` can override 8899 and 9900. Without `--keypair` the
 local demo generates an in-memory signer and airdrops it local SOL.
 The `SORS_KEYPAIR` default applies only to Devnet.

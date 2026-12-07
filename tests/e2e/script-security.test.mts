@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Keypair, PublicKey, SystemProgram, VersionedTransaction } from "@solana/web3.js";
 import { verifyNetwork } from "@sors/sdk";
+import { readKeypair } from "../../scripts/lib/keypair.mts";
 import { transactionRunner } from "../../scripts/lib/transactions.mts";
 
 test("demo checks genesis before each signing batch", async () => {
@@ -60,4 +61,24 @@ test("program-keypair check refuses files accessible to other users", { skip: pr
   const result = spawnSync("scripts/lib/program-id", [file], { encoding: "utf8" });
   assert.notEqual(result.status, 0);
   assert.doesNotMatch(result.stderr, /Keypair file must be accessible only to its owner/);
+});
+
+test("invalid keypair file errors do not echo file content", { skip: process.platform === "win32" }, t => {
+  const directory = mkdtempSync(join(tmpdir(), "sors-key-content-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  for (const [name, content] of [["text", "SECRET-MARKER-1 not json"], ["short", "[1,2,3]"], ["range", JSON.stringify(Array(64).fill(256))]]) {
+    const path = join(directory, name);
+    writeFileSync(path, content);
+    chmodSync(path, 0o600);
+    assert.throws(() => readKeypair(path), (error: Error) =>
+      error.message === "Keypair file is not a valid Solana keypair" && !error.message.includes(content));
+  }
+  const valid = join(directory, "valid");
+  const keypair = Keypair.generate();
+  writeFileSync(valid, JSON.stringify(Array.from(keypair.secretKey)));
+  chmodSync(valid, 0o600);
+  chmodSync(valid, 0o640);
+  assert.throws(() => readKeypair(valid), /chmod 600/);
+  chmodSync(valid, 0o600);
+  assert.equal(readKeypair(valid).publicKey.toBase58(), keypair.publicKey.toBase58());
 });

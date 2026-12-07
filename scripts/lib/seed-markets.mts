@@ -5,14 +5,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
+import { PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
 import {
   allMask, buildCreateUserAta, buildScenarioProof, connectSors, decodeSorsAccount, deriveAta, maskIndices,
   projectPrices, quoteTrade, reserveBound, SorsInstructions, verifyNetwork,
 } from "@sors/sdk";
 import type { Group, NetworkConfig } from "@sors/sdk";
 import { ensureConfig } from "./config.mts";
-import { readKeypairFile } from "./keypair-file.mts";
+import { readKeypair } from "./keypair.mts";
 import { isSystemPlaceholder } from "./system-account.mts";
 import { transactionRunner } from "./transactions.mts";
 import { assertExecutableProgram } from "./verify-deployment.mts";
@@ -186,8 +186,4 @@ async function seedMarkets() {
     console.error(`${row.name}: prices=[${numerators.join(",")}]/${prices.denominator}`);
     console.log(`${row.name} ${group}`);
   }
-}
-
-function readKeypair(path: string): Keypair {
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readKeypairFile(path))));
 }

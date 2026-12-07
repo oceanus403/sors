@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Keypair } from "@solana/web3.js";
 import { connectSors, DEVNET_GENESIS_HASH, resolveNetwork, verifyNetwork } from "@sors/sdk";
-import { checkKeypairFile } from "./keypair-file.mts";
+import { readKeypair } from "./keypair.mts";
 import { verifyDeployment } from "./verify-deployment.mts";
 
 const { values } = parseArgs({ options: {
@@ -24,12 +24,11 @@ if (!values["check-genesis"]) {
   if (!payer || !program) throw new Error("Supply --keypair and --program-keypair (or SORS_KEYPAIR and SORS_PROGRAM_KEYPAIR)");
   const keypair = resolve(payer);
   const programKeypair = resolve(program);
-  checkKeypairFile(keypair);
-  checkKeypairFile(programKeypair);
+  const authority = readKeypair(keypair).publicKey;
+  readKeypair(programKeypair);
   const cwd = fileURLToPath(new URL("../../", import.meta.url));
   const declared = execFileSync("scripts/lib/program-id", { cwd, encoding: "utf8" }).trim();
   assert.equal(programId.toBase58(), declared, "SDK program ID differs from declare_id!");
-  const authority = new PublicKey(execFileSync("solana-keygen", ["pubkey", keypair], { encoding: "utf8" }).trim());
   execFileSync("scripts/build", ["--program-keypair", programKeypair], { cwd, stdio: "inherit" });
   const artifact = readFileSync(resolve(cwd, "target/deploy/sors.so"));
   await verifyNetwork(config, connection);

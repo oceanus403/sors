@@ -8,7 +8,7 @@ import { Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { connectSors, SorsAddresses, SORS_PROGRAM_ID, verifyNetwork } from "@sors/sdk";
 import type { NetworkConfig } from "@sors/sdk";
 import { runFlow } from "./flow.mts";
-import { readKeypairFile } from "./keypair-file.mts";
+import { readKeypair } from "./keypair.mts";
 import { COMPUTE_UNITS, PACKET_BYTES } from "./transactions.mts";
 
 const network = process.argv[2];
@@ -51,7 +51,7 @@ if (network === "devnet") {
     "Devnet Sors executable is not owned by the upgradeable loader");
 }
 const payer = values.keypair ?
-  Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readKeypairFile(values.keypair)))) : Keypair.generate();
+  readKeypair(values.keypair) : Keypair.generate();
 
 console.log(`${network} program=${programId} payer=${payer.publicKey}; public test scenarios, not a live oracle`);
 if (!values.keypair) {
