@@ -79,6 +79,6 @@ describe the price partitions and contain the terminal price and nonce for
 settlement. Rebuild the depth-0 proof with SDK `buildScenarioProof`, using the
 actual group address and its on-chain expiry instead of the fixture's sample
 address and expiry. The on-chain labels use `SCN` for scenario; prices are
-illustrative, not from an oracle. LP funds come from the test USDC faucet.
+illustrative, not from an oracle. LP funds come from the `tUSDC` faucet.
 All initial trades and conversions are seeded by the deployer, not organic
 market activity.
