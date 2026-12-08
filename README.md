@@ -1,16 +1,45 @@
 # Sors
 
-**Many outcomes. One market.**
+**Many outcomes. One market.** Trade any combination of price ranges in one Solana prediction market.
 
-Sors is a capital-efficient combinatorial prediction market protocol on Solana. Traders buy or sell a single price range, or a combination of adjacent or nonadjacent ranges, in one transaction. All ranges in a market share one quadratic automated market maker (AMM) and one collateral vault.
+[![Sors: many outcomes, one market](docs/assets/project-cover.png)](https://oceanus403.github.io/sors/)
 
-[Solana Devnet program](https://explorer.solana.com/address/3UvifWcp8kiLD2ms8sojVax28GZeYTR5xPfehmiuE6M7?cluster=devnet) · [Project preview](docs/assets/social-preview.png) · [Protocol](docs/PROTOCOL.md) · [SDK](packages/sdk/README.md)
+**[Try the live demo](https://oceanus403.github.io/sors/)** · [Devnet program](https://explorer.solana.com/address/3UvifWcp8kiLD2ms8sojVax28GZeYTR5xPfehmiuE6M7?cluster=devnet) · [Protocol](docs/PROTOCOL.md) · [SDK](packages/sdk/README.md)
 
-## Why Sors?
+Built for the [Solana Perps and Prediction Markets hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets).
 
-When related thresholds and ranges trade in independent binary books, traders have to assemble positions across books, liquidity gets split, and quotes can contradict one another. For example, a higher price threshold can trade above a lower one even though it is harder to reach.
+## The problem
 
-Sors prices a partition of **2–8 mutually exclusive ranges** from one state. Because exactly one range can win, the vault backs the **largest outstanding outcome liability**, not the sum of all outcomes’ liabilities. Liquidity providers fund one market rather than choosing between books for the same event.
+"Where will ETH be on February 5?" is one question, but most prediction markets split it into separate binary books: above $2,400, above $3,000, above $3,600. A trader who wants "$2,400 or below, or $3,000 to $3,600" has to assemble legs across books, liquidity providers have to choose which book to fund, collateral is locked separately in each, and related quotes can contradict each other.
+
+## What Sors does
+
+Sors puts every range of a question into **one market**: 2–8 mutually exclusive outcomes priced by one automated market maker (AMM) from one collateral vault.
+
+- **Any combination in one trade.** Select one range or any union of adjacent or nonadjacent ranges and buy or sell it in a single transaction.
+- **Coherent prices.** Range prices are exact and always sum to 100%. A union's price is the sum of its ranges.
+- **Shared liquidity and collateral.** One LP reserve funds every range. Because only one range can win, the vault backs the largest outstanding outcome liability, not the sum of all of them.
+- **Composable outcome tokens.** Every range is an SPL token. Split collateral into a complete set, merge it back at par, or wrap a union into one transferable token without changing its payoff.
+- **Verifiable solvency.** The program checks the live vault balance against its worst-case payout before and after every trade and complete-set conversion.
+- **Deterministic market making.** Quotes use checked integer arithmetic; the SDK reproduces them exactly, and the program recomputes and authorizes every trade on-chain.
+
+In the synthetic benchmark (seed 1701, equal worst-case loss budget), an 8-outcome Sors market absorbed an initial single-range buy 11.8× larger than independent binary books before moving price 10 percentage points, and backing one position in every outcome needed 44% less collateral. These figures are synthetic, not empirical market data ([benchmarks](#benchmarks-and-verification)).
+
+## Try it on Devnet
+
+1. Open **[oceanus403.github.io/sors](https://oceanus403.github.io/sors/)** and connect a Wallet Standard wallet (for example Phantom or Solflare) set to Devnet, with some Devnet SOL for fees.
+2. Use **Get tUSDC** to mint the program's test collateral.
+3. Open a market, select one or more ranges, and review the exact cost, fee and maximum cost before signing.
+4. Use **Convert** to split, merge or wrap positions, and **Details** to see per-range liabilities against the vault.
+5. After expiry, anyone can resolve a market with its scenario proof; winning tokens redeem at par and LPs withdraw the residual.
+
+## Hackathon submission
+
+Sors was designed and built during the hackathon: the exact-arithmetic math crate, the Anchor program (21 instructions covering markets, trading, conversions, settlement and LP exit), the TypeScript SDK, the web app, the invariant and integration test suites, benchmarks, and the Devnet deployment with seeded demo markets. It uses open-source components including Anchor, SPL Token, React and Radix UI.
+
+**Why Solana:** every leg of a union settles atomically in one transaction, range claims are native SPL tokens, and the heaviest instruction uses 108,195 compute units (7.7% of the 1.4M limit, measured on Localnet).
+
+**Limitations:** Devnet only, with tUSDC test collateral. Markets settle against committed scenarios, not live oracle prices. The demo markets were seeded by the deployer, not organic users. Security reviews were internal; there has been no professional external audit. Next steps: oracle-backed settlement, an external audit, then mainnet readiness.
 
 ## How it works
 
@@ -27,7 +56,7 @@ Sors prices a partition of **2–8 mutually exclusive ranges** from one state. B
 
 Program: `3UvifWcp8kiLD2ms8sojVax28GZeYTR5xPfehmiuE6M7` · [Deployment transaction](https://explorer.solana.com/tx/5Ap6995XaSd4trEhLFT847uBFQmcsdywLWT1atQPTyxqj6UrufvLPLDC7BFhdVzttnDkA1hgdvxMewmZDqD3HSns?cluster=devnet) · [Config initialization](https://explorer.solana.com/tx/5Swvr4aMag6PW8vdGtsyPWvyhg8evdDPV4Z7gAvr3uT1n5r3rptoc1rAGmeovxoj5zwty1TAP1odzafEmtKXB3BC?cluster=devnet)
 
-Run the web app below to browse Devnet markets, connect a Wallet Standard wallet with Devnet SOL, and request tUSDC from the in-app faucet. The demo markets were seeded by the deployer; they do not demonstrate organic activity. Collateral is the program’s tUSDC test token, not Circle USDC. The Devnet program is upgradeable; Sors is not deployed on mainnet.
+The [live demo](https://oceanus403.github.io/sors/) and the local web app below read this deployment. The demo markets were seeded by the deployer; they do not demonstrate organic activity. Collateral is the program’s tUSDC test token, not Circle USDC. The Devnet program is upgradeable; Sors is not deployed on mainnet.
 
 ## Developer quick start
 
