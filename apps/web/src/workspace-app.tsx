@@ -6,6 +6,7 @@ import { actionNames } from "./lib/action-names";
 import { isMarketView, marketPath, navigate, useRoute } from "./lib/routes";
 import { ReceiptProvider } from "./lib/receipt-provider";
 import { useWorkspace, WorkspaceProvider } from "./lib/workspace";
+import { BrandLink } from "./brand";
 import { walletIcon } from "./lib/wallet-adapter";
 import { amount, format, statusAt } from "./units";
 import { Facts, Field, Form, NetworkBadge, Problem, ReceiptStatus, Review } from "./ui";
@@ -78,7 +79,7 @@ function Workspace({ route, setNetwork, listing, listings, panel }: {
   const explorerMint = network.connection ? new SorsAddresses(network.connection.programId).testMint().address.toBase58() : null;
   return <>
     <header className="topbar"><Flex className="frame" align="center" justify="between" wrap="wrap" gap="2" py="3">
-      <Flex align="center" gap="2"><Text size="5" weight="bold" asChild><a className="brand" href="#/" aria-label="Sors markets">Sors</a></Text><NetworkBadge /></Flex>
+      <Flex align="center" gap="2"><BrandLink /><NetworkBadge /></Flex>
       <Flex gap="2" align="center">
         <Dialog.Root open={walletOpen} onOpenChange={setWalletOpen}>
           <Dialog.Trigger><Button size="2" variant={shortAddress ? "soft" : "solid"} aria-label={shortAddress ? `${shortAddress}: Open wallet details` : undefined}>{shortAddress || "Connect wallet"}</Button></Dialog.Trigger>

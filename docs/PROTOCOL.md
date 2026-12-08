@@ -24,6 +24,8 @@ For each atom, actual SPL mint supply <= l. Because SPL holders can burn their o
 
 ## 3. Quadratic cost-function market maker
 
+![One market partitions all outcomes, prices a range selection and verifies shared vault solvency.](assets/market-mechanism.svg)
+
 The real-valued mathematical potential is
 
 `C(q) = max_{p in simplex} (q·p - (b/2) * sum_i p_i^2)`.
@@ -52,11 +54,15 @@ Let d_net be the signed net complete-set split quantity minus merge quantity, tr
 
 ## 4. Complete-set and wrapper operations
 
+![Complete sets split and merge at par; union wrappers escrow existing atomic claims.](assets/asset-conversions.svg)
+
 - Split(a): transfer a collateral into the vault and mint a of all n atomic claims to user; l += a for all i, q unchanged. Merge(a): burn a of each atomic claim from the user and return a collateral; l -= a for all i, q unchanged. Both allowed only in Open before expiry; require all legs atomically and verify post-solvency.
 - Wrap(M,a): transfer a of each selected atomic token into the canonical per-mask escrow token account(s); mint a wrapper units. Unwrap(M,a): burn a wrapper units and return a of each selected atom from escrow. Wrapper masks contain at least two bits and exclude ALL. Wrap only in Open before expiry; unwrap in Open, Frozen or Resolved, with no expiry restriction. No fee. Canonical wrapper escrow balances must each be >= actual wrapper supply. Direct donations/burns are allowed by SPL and cannot justify extracting excess backing. No nested wrapper or direct wrapper payout; unwrap then redeem.
 - Initialize wrappers permissionlessly for valid masks while Open before expiry. If account creation requires staging, activation requires all canonical mints/escrows initialized and verified. No wrapping before activation. No value moves during setup. Wrappers do not create additional settlement liabilities; underlying atoms already count.
 
 ## 5. LP lifecycle
+
+![Market lifecycle from Funding and Open to expiry, resolution, winner redemption and LP exit, with the Funding cancellation path.](assets/market-lifecycle.svg)
 
 Funding phase: deposit a test collateral, mint a LP shares (1:1); withdraw a shares for a collateral, burn shares. No outcome issuance in Funding. Require at least one outstanding share and vault balance >=R before creator may open. No deposits after opening. Creator can cancel only while Funding; anyone can cancel a still-Funding group at or after expiry. Canceled group has no outstanding claims and residual LP withdrawals use the same pro-rata rule below with winner supply zero. No admin access to LP funds.
 

@@ -1,8 +1,20 @@
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+}
+
 body { margin: 0; }
+.radix-themes {
+  --default-font-family: Inter, system-ui, sans-serif;
+  --heading-font-family: var(--default-font-family);
+}
 .frame { box-sizing: border-box; width: 100%; max-width: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
 .topbar { position: sticky; top: 0; z-index: 1; background: var(--color-background); border-bottom: 1px solid var(--gray-a5); }
 .page { padding-block: clamp(1.25rem, 4vw, 3rem); }
-.brand { text-decoration: none; color: inherit; }
+.brand, .brand img { display: block; }
 .market-layout { grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); grid-template-rows: auto 1fr; grid-template-areas: "ranges trade" "rules trade"; align-items: start; }
 .range-list { grid-area: ranges; }
 .trade-ticket { grid-area: trade; }

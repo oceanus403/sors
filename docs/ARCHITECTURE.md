@@ -1,5 +1,7 @@
 # Architecture and integration contract
 
+![System architecture showing the client, SDK, RPC, on-chain program, math crate, market vault, mints and wrapper escrows.](assets/system-architecture.svg)
+
 The Anchor program owns pricing, collateral, claim issuance and settlement. A pure Rust math crate implements the quadratic market maker and solvency arithmetic; the TypeScript SDK independently reproduces quotes and constructs transactions for clients. Authorization runs on-chain without a backend signing service, private API or external solver. Localnet and Devnet use the same program binary and protocol rules.
 
 ## 1. Repository layout

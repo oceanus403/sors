@@ -2,6 +2,7 @@ import "./top-level";
 import { Badge, Button, Callout, Card, DropdownMenu, Flex, Grid, Heading, Select, Text, TextField, Theme } from "@radix-ui/themes";
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { BrandLink } from "./brand";
 import { localBrowserTests, type Network } from "./network";
 import { marketTitle, matchesMarketSearch } from "./lib/market-title";
 import { isMarketView, navigate, useRoute } from "./lib/routes";
@@ -75,7 +76,7 @@ function App() {
   const shell = <>
     <header className="topbar"><Flex className="frame" align="center" justify="between" wrap="wrap" gap="2" py="3">
       <Flex align="center" gap="2">
-        <Text size="5" weight="bold" asChild><a className="brand" href="#/" aria-label="Sors markets">Sors</a></Text>
+        <BrandLink />
         <Badge color="gray" variant="soft">{network === "devnet" ? "Solana Devnet" : "Localnet"}</Badge>
       </Flex>
       <Flex gap="2" align="center">

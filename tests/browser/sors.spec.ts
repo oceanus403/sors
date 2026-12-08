@@ -88,6 +88,23 @@ test("real wallet lifecycle: create, fund, trade, convert and settle", async ({ 
   await installWallet(page, wallet, network);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Markets", exact: true })).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root } = await cdp.send("DOM.getDocument");
+  await expect.poll(async () => {
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "main h1" });
+    const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+    return fonts.map(({ familyName, isCustomFont }) => ({ familyName, isCustomFont }));
+  }).toEqual([{ familyName: "Inter", isCustomFont: true }]);
+  await cdp.detach();
+  const logo = page.getByRole("link", { name: "Sors markets" }).locator("img");
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const favicon = await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute("href");
+  expect(favicon).toBeTruthy();
+  const icon = await page.request.get(new URL(favicon!, page.url()).href);
+  expect(icon.ok()).toBe(true);
+  expect(icon.headers()["content-type"]).toContain("image/svg+xml");
   await expect(page.locator("header").getByText(badge, { exact: true })).toHaveCount(1);
   await axe(page);
   if (!devnetKey) {
@@ -102,6 +119,7 @@ test("real wallet lifecycle: create, fund, trade, convert and settle", async ({ 
   await expect(walletDialog.getByText(badge, { exact: true })).toBeVisible();
   await walletDialog.getByRole("button", { name: "Close", exact: true }).click();
   await connectWallet(page);
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await menu(page, "About tUSDC");
   const asset = page.getByRole("dialog", { name: "About tUSDC" });
   await expect(asset.getByText(badge, { exact: true })).toBeVisible();
